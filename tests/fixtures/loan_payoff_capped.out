@@ -1,0 +1,16 @@
+=== Loan Evaluation ===
+Tier: Standard
+Approved: true
+Annual Rate: 10.5%
+Monthly Rate: 0.875%
+Origination Fee: 3000.00
+Net Disbursement: 197000.00
+2-Year Compound Growth: 22.1025%
+--- Schedule Preview ---
+Month 1 | Paid: 1000.00 | Interest: 1750.00 | Balance: 200750.00
+Month 2 | Paid: 1000.00 | Interest: 1756.56 | Balance: 201506.56
+--- Payoff Summary ---
+Status: Cap reached (not fully paid within 120 months)
+Remaining Balance: 358111.03
+Total Interest Paid: 278111.03
+Total Amount Paid: 120000.00

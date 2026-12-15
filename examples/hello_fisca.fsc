@@ -1,0 +1,11 @@
+// Demonstrates exact base-10 arithmetic in Fisca (no IEEE 754 binary float drift).
+folio HelloFisca {
+    set a: money = 0.10;
+    set b: money = 0.20;
+    set total: money = a + b;
+    fix exact: bool = total == 0.30;
+
+    emit "Fisca Exact Arithmetic Demo";
+    emit "0.10 + 0.20 = ", total;
+    emit "Equals 0.30? ", exact;
+}

@@ -1,0 +1,17 @@
+=== Loan Evaluation ===
+Tier: Prime
+Approved: true
+Annual Rate: 6%
+Monthly Rate: 0.5%
+Origination Fee: 750.00
+Net Disbursement: 49250.00
+2-Year Compound Growth: 12.36%
+--- Schedule Preview ---
+Month 1 | Paid: 5000.00 | Interest: 250.00 | Balance: 45250.00
+Month 2 | Paid: 5000.00 | Interest: 226.25 | Balance: 40476.25
+Month 3 [Q1] | Paid: 5000.00 | Interest: 202.38 | Balance: 35678.63
+--- Payoff Summary ---
+Status: Paid in full
+Months to Payoff: 11
+Total Interest Paid: 1423.96
+Total Amount Paid: 51423.96

@@ -1,0 +1,123 @@
+/*
+ * Tiered Micro-Loan Eligibility and Payoff Simulator
+ * Integrated sample program demonstrating Fisca v0.1 core features:
+ *   - Explicit declarations (fix and set) across all 5 primitive types
+ *   - Prompted typed input (read ... into ...) and formatted output (emit)
+ *   - Arithmetic (+, -, *, /, mod, ^), relational, and logical operators
+ *   - Multi-branch conditional (when / else when / otherwise)
+ *   - Both iteration constructs (cycle and until ... cap ...)
+ */
+folio LoanPayoff {
+    // Fixed policy constants (immutable)
+    fix fee_rate: rate = 1.5%;
+    fix prime_min_score: int = 750;
+    fix standard_min_score: int = 650;
+    fix prime_max_loan: money = 500000.00;
+    fix standard_max_loan: money = 300000.00;
+    fix max_months: int = 120;
+
+    // Mutable input variables
+    set principal: money = 0.00;
+    set credit_score: int = 0;
+    set monthly_payment: money = 0.00;
+    set preview_months: int = 0;
+
+    read "Enter loan principal: " into principal;
+    read "Enter credit score: " into credit_score;
+    read "Enter monthly payment: " into monthly_payment;
+    read "Enter preview months: " into preview_months;
+
+    // Validate positive amounts before evaluating eligibility
+    when principal <= 0.00 or monthly_payment <= 0.00 or preview_months < 0 {
+        emit "Error: Principal and payment must be positive; preview months cannot be negative.";
+    } otherwise {
+        set tier: text = "Declined";
+        set annual_rate: rate = 0%;
+        set approved: bool = false;
+
+        when credit_score >= prime_min_score and principal <= prime_max_loan {
+            tier = "Prime";
+            annual_rate = 6%;
+            approved = true;
+        } else when credit_score >= standard_min_score and principal <= standard_max_loan {
+            tier = "Standard";
+            annual_rate = 10.5%;
+            approved = true;
+        } otherwise {
+            tier = "Declined";
+            approved = false;
+        }
+
+        emit "=== Loan Evaluation ===";
+        emit "Tier: ", tier;
+        emit "Approved: ", approved;
+
+        when not approved {
+            emit "Application does not meet minimum score or principal limits.";
+        } otherwise {
+            fix monthly_rate: rate = annual_rate / 12;
+            fix origination_fee: money = principal * fee_rate;
+            fix net_disbursement: money = principal - origination_fee;
+            fix two_year_growth: rate = (100% + annual_rate) ^ 2 - 100%;
+
+            emit "Annual Rate: ", annual_rate;
+            emit "Monthly Rate: ", monthly_rate;
+            emit "Origination Fee: ", origination_fee;
+            emit "Net Disbursement: ", net_disbursement;
+            emit "2-Year Compound Growth: ", two_year_growth;
+            emit "--- Schedule Preview ---";
+
+            // Definite loop: fixed-period preview schedule
+            set preview_balance: money = principal;
+            cycle month from 1 to preview_months {
+                when preview_balance > 0.00 {
+                    set interest: money = preview_balance * monthly_rate;
+                    set due: money = preview_balance + interest;
+                    set paid: money = monthly_payment;
+                    when paid > due {
+                        paid = due;
+                    }
+                    preview_balance = due - paid;
+
+                    when month mod 3 == 0 {
+                        emit "Month ", month, " [Q", month / 3, "] | Paid: ", paid,
+                            " | Interest: ", interest, " | Balance: ", preview_balance;
+                    } otherwise {
+                        emit "Month ", month, " | Paid: ", paid,
+                            " | Interest: ", interest, " | Balance: ", preview_balance;
+                    }
+                }
+            }
+
+            // Bounded indefinite loop: simulate payoff up to max_months
+            set balance: money = principal;
+            set months_elapsed: int = 0;
+            set total_interest: money = 0.00;
+            set total_paid: money = 0.00;
+
+            until balance <= 0.00 cap max_months {
+                months_elapsed = months_elapsed + 1;
+                set m_interest: money = balance * monthly_rate;
+                set m_due: money = balance + m_interest;
+                set m_paid: money = monthly_payment;
+                when m_paid > m_due {
+                    m_paid = m_due;
+                }
+                balance = m_due - m_paid;
+                total_interest = total_interest + m_interest;
+                total_paid = total_paid + m_paid;
+            }
+
+            emit "--- Payoff Summary ---";
+            when balance == 0.00 {
+                emit "Status: Paid in full";
+                emit "Months to Payoff: ", months_elapsed;
+            } otherwise {
+                emit "Status: Cap reached (not fully paid within ", max_months, " months)";
+                emit "Remaining Balance: ", balance;
+            }
+            emit "Total Interest Paid: ", total_interest;
+            emit "Total Amount Paid: ", total_paid;
+        }
+    }
+}

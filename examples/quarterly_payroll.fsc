@@ -1,0 +1,24 @@
+// Quarterly payroll withholding report demonstrating cycle ... by ...
+folio QuarterlyPayroll {
+    set monthly_gross: money = 0.00;
+    set withholding: rate = 0%;
+
+    read monthly_gross;
+    read withholding;
+
+    fix quarter_months: int = 3;
+    set annual_tax: money = 0.00;
+    set annual_net: money = 0.00;
+
+    cycle end_month from 3 to 12 by 3 {
+        set q_gross: money = monthly_gross * quarter_months;
+        set q_tax: money = q_gross * withholding;
+        set q_net: money = q_gross - q_tax;
+        annual_tax = annual_tax + q_tax;
+        annual_net = annual_net + q_net;
+        emit "Q", end_month / 3, " (Month ", end_month, ") | Gross: ", q_gross, " | Tax: ", q_tax, " | Net: ", q_net;
+    }
+
+    emit "Annual Tax: ", annual_tax;
+    emit "Annual Net: ", annual_net;
+}

@@ -1,0 +1,98 @@
+(* ========================================================================= *)
+(* Fisca v0.1 Official Grammar (ISO/IEC 14977 Extended Backus-Naur Form)     *)
+(* Single source of truth for syntax, parser, and CS 26111 documentation.    *)
+(* ========================================================================= *)
+
+(* 1. Variable Declaration Grammar *)
+
+var_decl         = mutability , identifier , ":" , type_name , "=" , expression , ";" ;
+mutability       = "set" | "fix" ;
+type_name        = "money" | "rate" | "int" | "bool" | "text" ;
+assign_stmt      = identifier , "=" , expression , ";" ;
+
+(* 2. Identifier Grammar *)
+
+identifier       = raw_identifier - reserved_keyword ;
+raw_identifier   = letter , { letter | digit | "_" } ; (* max 64 chars, enforced lexically *)
+reserved_keyword = "and" | "bool" | "by" | "cap" | "cycle" | "else"
+                 | "emit" | "false" | "fix" | "folio" | "from" | "int"
+                 | "into" | "mod" | "money" | "not" | "or" | "otherwise"
+                 | "rate" | "read" | "set" | "text" | "to" | "true"
+                 | "until" | "when" ;
+
+(* 3. Input and Output Grammar *)
+
+input_stmt       = "read" , [ string_literal , "into" ] , identifier , ";" ;
+output_stmt      = "emit" , expression , { "," , expression } , ";" ;
+
+(* 4. Expression and Operator Grammar *)
+
+expression       = logic_or ;
+logic_or         = logic_and , { "or" , logic_and } ;
+logic_and        = logic_not , { "and" , logic_not } ;
+logic_not        = "not" , logic_not
+                 | comparison ;
+comparison       = additive , [ rel_op , additive ] ;
+rel_op           = "==" | "!=" | "<=" | ">=" | "<" | ">" ;
+additive         = multiplicative , { ( "+" | "-" ) , multiplicative } ;
+multiplicative   = unary , { ( "*" | "/" | "mod" ) , unary } ;
+unary            = ( "-" | "+" ) , unary
+                 | power ;
+power            = primary , [ "^" , power ] ;
+primary          = "(" , expression , ")"
+                 | literal
+                 | identifier ;
+
+(* 5. Conditional Statement Grammar *)
+
+conditional_stmt = "when" , expression , block ,
+                   { "else" , "when" , expression , block } ,
+                   [ "otherwise" , block ] ;
+
+(* 6. Iteration Statement Grammar *)
+
+iteration_stmt   = cycle_stmt | until_stmt ;
+cycle_stmt       = "cycle" , identifier , "from" , expression , "to" , expression ,
+                   [ "by" , expression ] , block ;
+until_stmt       = "until" , expression , "cap" , expression , block ;
+
+(* 7. Other Necessary Grammar Rules *)
+
+program          = "folio" , identifier , block ;
+block            = "{" , { statement } , "}" ;
+statement        = var_decl
+                 | assign_stmt
+                 | input_stmt
+                 | output_stmt
+                 | conditional_stmt
+                 | iteration_stmt ;
+
+literal          = rate_literal
+                 | money_literal
+                 | int_literal
+                 | bool_literal
+                 | string_literal ;
+
+rate_literal     = digit , { digit } , [ "." , digit , { digit } ] , "%" ;
+money_literal    = digit , { digit } , "." , digit , { digit } ;
+int_literal      = digit , { digit } ;
+bool_literal     = "true" | "false" ;
+string_literal   = '"' , { string_char } , '"' ;
+string_char      = ( printable_char - ( '"' | "\" ) ) | escape_seq ;
+escape_seq       = "\" , ( '"' | "\" | "n" | "t" ) ;
+
+letter           = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"
+                 | "k" | "l" | "m" | "n" | "o" | "p" | "q" | "r" | "s" | "t"
+                 | "u" | "v" | "w" | "x" | "y" | "z"
+                 | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J"
+                 | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T"
+                 | "U" | "V" | "W" | "X" | "Y" | "Z" ;
+digit            = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+printable_char   = ? any Unicode printable character excluding LF and CR ? ;
+
+(* Lexical trivia: permitted between any two syntactic tokens *)
+
+trivia           = { whitespace | line_comment | block_comment } ;
+whitespace       = " " | ? horizontal tab (U+0009) ? | ? newline (LF, CR, or CRLF) ? ;
+line_comment     = "//" , { ? any character excluding LF and CR ? } ;
+block_comment    = "/*" , { ? any character except closing "*/" ? } , "*/" ;
