@@ -1,0 +1,31 @@
+// Monthly compound savings goal tracker using until ... cap ...
+folio SavingsGoal {
+    set initial: money = 0.00;
+    set deposit: money = 0.00;
+    set annual_yield: rate = 0%;
+    set target: money = 0.00;
+
+    read initial;
+    read deposit;
+    read annual_yield;
+    read target;
+
+    fix monthly_yield: rate = annual_yield / 12;
+    fix limit: int = 240;
+
+    set saved: money = initial;
+    set months: int = 0;
+
+    until saved >= target cap limit {
+        months = months + 1;
+        saved = saved + saved * monthly_yield + deposit;
+    }
+
+    when saved >= target {
+        emit "Goal reached in ", months, " months";
+        emit "Final balance: ", saved;
+    } otherwise {
+        emit "Goal not reached within ", limit, " months";
+        emit "Balance at cap: ", saved;
+    }
+}

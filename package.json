@@ -1,0 +1,65 @@
+{
+  "name": "fisca",
+  "version": "0.1.0",
+  "description": "A deterministic, statically typed, base-10 programming language for financial calculations and auditable business rules.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/r-bug-r/fisca.git"
+  },
+  "homepage": "https://github.com/r-bug-r/fisca#readme",
+  "bugs": {
+    "url": "https://github.com/r-bug-r/fisca/issues"
+  },
+  "keywords": [
+    "fisca",
+    "programming-language",
+    "dsl",
+    "finance",
+    "business-rules",
+    "decimal",
+    "ebnf",
+    "interpreter",
+    "deterministic"
+  ],
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "fisca": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "spec/fisca.ebnf",
+    "spec/language-reference.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "test": "node --import tsx scripts/run-tests.ts",
+    "verify:spec": "tsx scripts/verify-ebnf.ts",
+    "docs:build": "tsx scripts/build-docs.ts",
+    "fisca": "tsx src/cli.ts",
+    "check": "npm run typecheck && npm run build && npm test && npm run verify:spec",
+    "prepublishOnly": "npm run check"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "docx": "^9.5.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.8.2"
+  }
+}

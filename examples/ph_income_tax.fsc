@@ -1,0 +1,34 @@
+// Progressive annual income tax estimator (illustrative tiered brackets).
+folio IncomeTax {
+    set income: money = 0.00;
+    read "Annual taxable income: " into income;
+
+    set tax: money = 0.00;
+    set bracket: text = "";
+
+    when income <= 250000.00 {
+        bracket = "Exempt (0%)";
+        tax = 0.00;
+    } else when income <= 400000.00 {
+        bracket = "Bracket 2 (15%)";
+        tax = (income - 250000.00) * 15%;
+    } else when income <= 800000.00 {
+        bracket = "Bracket 3 (20%)";
+        tax = 22500.00 + (income - 400000.00) * 20%;
+    } else when income <= 2000000.00 {
+        bracket = "Bracket 4 (25%)";
+        tax = 102500.00 + (income - 800000.00) * 25%;
+    } otherwise {
+        bracket = "Top Bracket (30%)";
+        tax = 402500.00 + (income - 2000000.00) * 30%;
+    }
+
+    emit "Bracket: ", bracket;
+    emit "Taxable Income: ", income;
+    emit "Estimated Tax: ", tax;
+    when income > 0.00 {
+        emit "Effective Rate: ", tax / income;
+    } otherwise {
+        emit "Effective Rate: 0%";
+    }
+}
