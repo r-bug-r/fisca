@@ -34,14 +34,29 @@ export interface RunResult {
 
 const MAX_INT_POW_BITS = 1_000_000n;
 const MAX_RATE_POW_EXP = 1_000_000n;
+const MAX_RATE_POW_BITS = 1_000_000n;
 const INPUT_MONEY_RE = /^-?\d+(?:\.\d+)?$/;
 const INPUT_RATE_RE = /^-?\d+(?:\.\d+)?%$/;
 const INPUT_INT_RE = /^-?\d+$/;
 
-function bitLength(n: bigint): bigint {
+function approxLog2(n: bigint): number {
   const abs = n < 0n ? -n : n;
-  if (abs === 0n) return 0n;
-  return BigInt(abs.toString(2).length);
+  const bits = BigInt(abs.toString(2).length);
+  const shift = bits > 53n ? bits - 53n : 0n;
+  return Number(shift) + Math.log2(Number(abs >> shift));
+}
+
+function exceedsIntPowBits(base: bigint, exponent: bigint): boolean {
+  const abs = base < 0n ? -base : base;
+  if (abs <= 1n || exponent === 0n) return false;
+  // Exact check for powers of two: bitLength((2^k)^e) = k*e + 1
+  if ((abs & (abs - 1n)) === 0n) {
+    const k = BigInt(abs.toString(2).length - 1);
+    return k * exponent + 1n > MAX_INT_POW_BITS;
+  }
+  const log2Val = approxLog2(abs);
+  // Conservative fast reject well above limit; exact check after computing otherwise.
+  return log2Val * Number(exponent) > Number(MAX_INT_POW_BITS) + 1;
 }
 
 export function formatValue(val: RuntimeValue): string {
@@ -201,8 +216,8 @@ class Interpreter {
 
       case "ConditionalStmt": {
         for (const branch of stmt.branches) {
-          const cond = this.evaluate(branch.condition, env);
-          if (cond.type === "bool" && cond.value) {
+          const cond = this.expectBool(this.evaluate(branch.condition, env), branch.condition.span);
+          if (cond) {
             await this.executeBlock(branch.body, env);
             return;
           }
@@ -237,8 +252,8 @@ class Interpreter {
         }
         let iterations = 0n;
         while (iterations < capVal) {
-          const cond = this.evaluate(stmt.condition, env);
-          if (cond.type === "bool" && cond.value) {
+          const cond = this.expectBool(this.evaluate(stmt.condition, env), stmt.condition.span);
+          if (cond) {
             break;
           }
           await this.executeBlock(stmt.body, env);
@@ -247,6 +262,13 @@ class Interpreter {
         return;
       }
     }
+  }
+
+  private expectBool(val: RuntimeValue, span: Span): boolean {
+    if (val.type !== "bool") {
+      throw new FiscaRuntimeError(`Expected 'bool', got '${val.type}'`, span, this.filename);
+    }
+    return val.value;
   }
 
   private expectInt(val: RuntimeValue, span: Span): bigint {
@@ -288,7 +310,10 @@ class Interpreter {
       return { type: "bool", value: !val.value };
     }
     if (expr.operator === "+") {
-      return val;
+      if (val.type === "money" || val.type === "rate" || val.type === "int") {
+        return val;
+      }
+      throw new FiscaRuntimeError(`Unary '+' cannot be applied to '${val.type}'`, expr.span, this.filename);
     }
     if (val.type === "money") return { type: "money", value: val.value.negate() };
     if (val.type === "rate") return { type: "rate", value: val.value.negate() };
@@ -409,12 +434,15 @@ class Interpreter {
           if (right.value < 0n) {
             throw new FiscaRuntimeError(`Exponent must be non-negative, got ${right.value}`, expr.right.span, this.filename);
           }
-          if (left.value !== 0n && left.value !== 1n && left.value !== -1n) {
-            if (bitLength(left.value) * right.value > MAX_INT_POW_BITS) {
-              throw new FiscaRuntimeError("Integer exponentiation result exceeds maximum supported bit width", expr.span, this.filename);
-            }
+          if (exceedsIntPowBits(left.value, right.value)) {
+            throw new FiscaRuntimeError("Integer exponentiation result exceeds maximum supported bit width", expr.span, this.filename);
           }
-          return { type: "int", value: left.value ** right.value };
+          const powVal = left.value ** right.value;
+          const absPow = powVal < 0n ? -powVal : powVal;
+          if (absPow > 0n && BigInt(absPow.toString(2).length) > MAX_INT_POW_BITS) {
+            throw new FiscaRuntimeError("Integer exponentiation result exceeds maximum supported bit width", expr.span, this.filename);
+          }
+          return { type: "int", value: powVal };
         }
         if (left.type === "rate" && right.type === "int") {
           if (right.value < 0n) {
@@ -423,7 +451,11 @@ class Interpreter {
           if (right.value > MAX_RATE_POW_EXP) {
             throw new FiscaRuntimeError(`Rate exponent exceeds maximum supported limit (${MAX_RATE_POW_EXP})`, expr.right.span, this.filename);
           }
-          return { type: "rate", value: left.value.pow(right.value, RATE_SCALE) };
+          try {
+            return { type: "rate", value: left.value.pow(right.value, RATE_SCALE, MAX_RATE_POW_BITS) };
+          } catch (err) {
+            throw new FiscaRuntimeError(err instanceof Error ? err.message : String(err), expr.span, this.filename);
+          }
         }
         break;
 

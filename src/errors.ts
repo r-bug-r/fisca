@@ -25,7 +25,7 @@ export class FiscaError extends Error {
     if (!source) {
       return header;
     }
-    const lines = source.split(/\r?\n/);
+    const lines = source.split(/\r\n|\r|\n/);
     const lineText = lines[this.span.line - 1];
     if (lineText === undefined) {
       return header;

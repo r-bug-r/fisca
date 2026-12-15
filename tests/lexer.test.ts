@@ -57,14 +57,25 @@ describe("Lexer", () => {
     assert.throws(() => tokenize('"bad\\x"'), LexError);
     assert.throws(() => tokenize("/* unclosed"), LexError);
     assert.throws(() => tokenize('"ctrl\u0085char"'), LexError);
+    assert.throws(() => tokenize('"ls\u2028char"'), LexError);
+    assert.throws(() => tokenize('"lone\ud800surr"'), LexError);
+    assert.throws(() => tokenize("12%5"), LexError);
+    assert.throws(() => tokenize('"a\\\nb"'), /Unterminated string literal/);
   });
 
-  it("terminates single-line comments on CR as well as LF", () => {
+  it("terminates single-line comments on CR and tracks bare CR line/column spans", () => {
     const tokens = tokenize("// comment\remit 1;");
     assert.deepEqual(
       tokens.map((t) => t.type),
       ["EMIT", "INT_LITERAL", "SEMI", "EOF"],
     );
+    assert.equal(tokens[0]?.span.line, 2);
+    assert.equal(tokens[0]?.span.column, 1);
+
+    const crlf = tokenize("folio A {\r\n  emit 1;\r\n}");
+    const emitTok = crlf.find((t) => t.type === "EMIT");
+    assert.equal(emitTok?.span.line, 2);
+    assert.equal(emitTok?.span.column, 3);
   });
 
   it("accepts identifier of exact maximum length 64", () => {

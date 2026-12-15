@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FiscaRuntimeError } from "../src/errors.js";
-import { createBufferedIO, run, runWithInputs } from "../src/index.js";
+import { createBufferedIO, interpret, parse, run, runWithInputs } from "../src/index.js";
 
 describe("Interpreter", () => {
   it("evaluates exact money/rate arithmetic and precedence correctly", async () => {
@@ -123,5 +123,40 @@ describe("Interpreter", () => {
     await assert.rejects(() => runWithInputs("folio E { set r: rate = 0%; read r; }", ["5"]), FiscaRuntimeError);
     await assert.rejects(() => runWithInputs("folio E { set b: bool = false; read b; }", ["yes"]), FiscaRuntimeError);
     await assert.rejects(() => runWithInputs("folio E { set n: int = 0; read n; }", []), FiscaRuntimeError);
+    await assert.rejects(() => runWithInputs("folio E { set n: int = 0; read n; }", ["+5"]), FiscaRuntimeError);
+    await assert.rejects(() => runWithInputs("folio E { set r: rate = 0%; read r; }", ["+5%"]), FiscaRuntimeError);
+  });
+
+  it("guards unbounded exponentiation quickly and handles 0^0 and bare CR error formatting", async () => {
+    const res = await runWithInputs("folio Z { emit 0 ^ 0; emit 0% ^ 0; emit 2 ^ (+3); emit -7 mod 3; }", []);
+    assert.deepEqual(res.output, ["1", "100%", "8", "-1"]);
+
+    // 2 ^ 500001 has 500,002 bits (<= 1,000,000), must succeed; 2 ^ 1000000 has 1,000,001 bits, must fail
+    const okPow = await runWithInputs("folio P { set x: int = 2 ^ 500001; emit x > 0; }", []);
+    assert.deepEqual(okPow.output, ["true"]);
+    await assert.rejects(() => runWithInputs("folio P { emit 2 ^ 1000000; }", []), FiscaRuntimeError);
+
+    // rate ^ int with large base must fail immediately instead of stalling
+    const t0 = Date.now();
+    await assert.rejects(() => runWithInputs("folio R { emit 1000% ^ 1000000; }", []), FiscaRuntimeError);
+    await assert.rejects(() => runWithInputs(`folio R { emit ${"9".repeat(30)}% ^ 1000000; }`, []), FiscaRuntimeError);
+    assert.ok(Date.now() - t0 < 2000, "rate ^ int overflow guard must reject rapidly");
+
+    // Unchecked direct interpret() rejects non-bool conditions and unary + on text
+    const badUnary = parse('folio U { emit +"hi"; }');
+    await assert.rejects(() => interpret(badUnary), FiscaRuntimeError);
+    const badCond = parse("folio C { when 1 {} }");
+    await assert.rejects(() => interpret(badCond), FiscaRuntimeError);
+
+    // Bare CR formatting points at line 2 without embedding raw CR
+    const crSrc = "folio A {\rset x: money = 1; }";
+    try {
+      await runWithInputs(crSrc, [], "cr.fsc");
+      assert.fail("Expected TypeError");
+    } catch (err) {
+      const formatted = (err as { format: (s: string, f: string) => string }).format(crSrc, "cr.fsc");
+      assert.match(formatted, /TypeError at cr\.fsc:2:16/);
+      assert.equal(formatted.includes("\r"), false);
+    }
   });
 });

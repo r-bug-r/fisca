@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { BinaryExprNode, ExpressionNode, UnaryExprNode } from "../src/ast.js";
 import { ParseError } from "../src/errors.js";
-import { parse } from "../src/parser.js";
+import { parse, parseTokens } from "../src/parser.js";
 
 function parseExpr(exprSrc: string): ExpressionNode {
   const ast = parse(`folio T { emit ${exprSrc}; }`);
@@ -73,5 +73,6 @@ describe("Parser", () => {
     assert.throws(() => parse('folio A { read "Prompt" x; }'), ParseError);
     assert.throws(() => parse("folio A { emit ; }"), ParseError);
     assert.throws(() => parse("folio A {} folio B {}"), ParseError);
+    assert.throws(() => parseTokens([]), ParseError);
   });
 });

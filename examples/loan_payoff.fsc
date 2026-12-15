@@ -29,7 +29,8 @@ folio LoanPayoff {
 
     // Validate positive amounts before evaluating eligibility
     when principal <= 0.00 or monthly_payment <= 0.00 or preview_months < 0 {
-        emit "Error: Principal and payment must be positive; preview months cannot be negative.";
+        emit "Error: Principal and payment must be positive; " +
+            "preview months cannot be negative.";
     } otherwise {
         set tier: text = "Declined";
         set annual_rate: rate = 0%;

@@ -88,11 +88,11 @@ letter           = "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j"
                  | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T"
                  | "U" | "V" | "W" | "X" | "Y" | "Z" ;
 digit            = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-printable_char   = ? any Unicode printable character excluding LF and CR ? ;
+printable_char   = ? Unicode scalar except C0/C1 controls, LF, CR, U+2028, U+2029 ? ;
 
 (* Lexical trivia: permitted between any two syntactic tokens *)
 
 trivia           = { whitespace | line_comment | block_comment } ;
 whitespace       = " " | ? horizontal tab (U+0009) ? | ? newline (LF, CR, or CRLF) ? ;
 line_comment     = "//" , { ? any character excluding LF and CR ? } ;
-block_comment    = "/*" , { ? any character except closing "*/" ? } , "*/" ;
+block_comment    = "/*" , { ? any character not starting closing "*/" ? } , "*/" ;

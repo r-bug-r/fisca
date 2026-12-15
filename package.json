@@ -40,6 +40,7 @@
   "files": [
     "dist",
     "spec/fisca.ebnf",
+    "spec/language-reference.md",
     "README.md",
     "LICENSE"
   ],
@@ -47,11 +48,12 @@
     "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "npm run clean && tsc -p tsconfig.build.json",
-    "test": "node --import tsx --test tests/*.test.ts",
+    "test": "node --import tsx scripts/run-tests.ts",
     "verify:spec": "tsx scripts/verify-ebnf.ts",
     "docs:build": "tsx scripts/build-docs.ts",
     "fisca": "tsx src/cli.ts",
-    "check": "npm run typecheck && npm run build && npm test && npm run verify:spec"
+    "check": "npm run typecheck && npm run build && npm test && npm run verify:spec",
+    "prepublishOnly": "npm run check"
   },
   "dependencies": {},
   "devDependencies": {

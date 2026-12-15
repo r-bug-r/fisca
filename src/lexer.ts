@@ -15,7 +15,15 @@ function isIdentPart(ch: string): boolean {
 
 function isControlChar(ch: string): boolean {
   const code = ch.charCodeAt(0);
-  return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
 }
 
 export function tokenize(source: string, filename?: string): Token[] {
@@ -33,6 +41,12 @@ export function tokenize(source: string, filename?: string): Token[] {
     if (ch === "\n") {
       line += 1;
       column = 1;
+    } else if (ch === "\r") {
+      // Bare CR starts a new line; CRLF increments once when '\n' is consumed.
+      if (source[index] !== "\n") {
+        line += 1;
+        column = 1;
+      }
     } else {
       column += 1;
     }
@@ -172,15 +186,35 @@ export function tokenize(source: string, filename?: string): Token[] {
             throw new LexError("Unterminated escape sequence in string literal", { line: escLine, column: escCol, length: 1 }, filename);
           }
           const esc = advance();
+          if (esc === "\n" || esc === "\r") {
+            throw new LexError("Unterminated string literal", { line: startLine, column: startCol, length: Math.max(1, index - startIndex - 1) }, filename);
+          }
           switch (esc) {
             case '"': value += '"'; break;
             case "\\": value += "\\"; break;
             case "n": value += "\n"; break;
             case "t": value += "\t"; break;
-            default:
-              throw new LexError(`Invalid escape sequence '\\${esc}'. Supported escapes are \\\", \\\\, \\n, and \\t.`, { line: escLine, column: escCol, length: 2 }, filename);
+            default: {
+              let display = esc;
+              let spanLen = 2;
+              if (isHighSurrogate(esc.charCodeAt(0)) && !isAtEnd() && isLowSurrogate(peek().charCodeAt(0))) {
+                display += advance();
+                spanLen = 3;
+              }
+              throw new LexError(`Invalid escape sequence '\\${display}'. Supported escapes are \\\", \\\\, \\n, and \\t.`, { line: escLine, column: escCol, length: spanLen }, filename);
+            }
           }
           continue;
+        }
+        if (isHighSurrogate(cur.charCodeAt(0))) {
+          if (!isAtEnd() && isLowSurrogate(peek(1).charCodeAt(0))) {
+            value += advance() + advance();
+            continue;
+          }
+          throw new LexError("Unpaired Unicode surrogate in string literal", { line, column, length: 1 }, filename);
+        }
+        if (isLowSurrogate(cur.charCodeAt(0))) {
+          throw new LexError("Unpaired Unicode surrogate in string literal", { line, column, length: 1 }, filename);
         }
         if (isControlChar(cur)) {
           throw new LexError("Unescaped control character in string literal", { line, column, length: 1 }, filename);
@@ -220,12 +254,15 @@ export function tokenize(source: string, filename?: string): Token[] {
         isRate = true;
         advance();
       }
-      if (isAsciiLetter(peek()) || peek() === "_") {
+      if (isAsciiLetter(peek()) || peek() === "_" || (isRate && isDigit(peek()))) {
         while (!isAtEnd() && isIdentPart(peek())) {
           advance();
         }
         const bad = source.slice(startIndex, index);
-        throw new LexError(`Invalid numeric literal or identifier '${bad}'. Identifiers must start with a letter.`, { line: startLine, column: startCol, length: bad.length }, filename);
+        const hint = isRate
+          ? `Invalid rate literal '${bad}'.`
+          : `Invalid numeric literal or identifier '${bad}'. Identifiers must start with a letter.`;
+        throw new LexError(hint, { line: startLine, column: startCol, length: bad.length }, filename);
       }
       const lexeme = source.slice(startIndex, index);
       if (isRate) {
@@ -271,7 +308,13 @@ export function tokenize(source: string, filename?: string): Token[] {
       throw new LexError("Unexpected '%'. Use '%' as a suffix on rate literals (e.g., 5%) and 'mod' for modulo.", { line: startLine, column: startCol, length: 1 }, filename);
     }
 
-    throw new LexError(`Unexpected character '${ch}'`, { line: startLine, column: startCol, length: 1 }, filename);
+    let badChar = ch;
+    let badLen = 1;
+    if (isHighSurrogate(ch.charCodeAt(0)) && isLowSurrogate(peek(1).charCodeAt(0))) {
+      badChar = ch + peek(1);
+      badLen = 2;
+    }
+    throw new LexError(`Unexpected character '${badChar}'`, { line: startLine, column: startCol, length: badLen }, filename);
   }
 
   tokens.push({ type: "EOF", lexeme: "", span: { line, column, length: 1 } });

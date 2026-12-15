@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { stdin as processStdin, stdout as processStdout } from "node:process";
-import { pathToFileURL } from "node:url";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, FiscaError, interpret, tokenize, VERSION, type IOHandler } from "./index.js";
 
 const HELP_TEXT = `Fisca v${VERSION} - Deterministic base-10 programming language for financial rules
@@ -13,7 +13,7 @@ Usage:
   fisca check <file.fsc>                              Lex, parse, and typecheck without running
   fisca ast <file.fsc>                                Print validated AST as JSON
   fisca tokens <file.fsc>                             Print token stream as JSON
-  fisca eval <code>                                   Execute inline Fisca source
+  fisca eval <code> [--input <file>] [--prompts]      Execute inline Fisca source
   fisca --version                                     Print version
   fisca --help                                        Show this help message
 `;
@@ -36,14 +36,13 @@ function makeQueueIO(lines: readonly string[], stdout: (text: string) => void, s
   let index = 0;
   return {
     readLine(prompt?: string): string | null {
+      const next = index < lines.length ? (lines[index] ?? null) : null;
+      if (index < lines.length) {
+        index += 1;
+      }
       if (showPrompts && prompt !== undefined) {
-        stdout(prompt);
+        stdout(`${prompt}${next ?? ""}\n`);
       }
-      if (index >= lines.length) {
-        return null;
-      }
-      const next = lines[index] ?? null;
-      index += 1;
       return next;
     },
     writeLine(line: string): void {
@@ -57,21 +56,25 @@ function makeLazyPipedIO(stdout: (text: string) => void, showPrompts: boolean): 
   let index = 0;
   return {
     readLine(prompt?: string): string | null {
-      if (showPrompts && prompt !== undefined) {
-        stdout(prompt);
-      }
       if (lines === null) {
         try {
           lines = readLinesFromText(readFileSync(0, "utf8"));
-        } catch {
-          lines = [];
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException | undefined)?.code;
+          if (code === "EOF") {
+            lines = [];
+          } else {
+            throw new Error(`Failed to read from standard input${code ? ` (${code})` : ""}`);
+          }
         }
       }
-      if (index >= lines.length) {
-        return null;
+      const next = index < lines.length ? (lines[index] ?? null) : null;
+      if (index < lines.length) {
+        index += 1;
       }
-      const next = lines[index] ?? null;
-      index += 1;
+      if (showPrompts && prompt !== undefined) {
+        stdout(`${prompt}${next ?? ""}\n`);
+      }
       return next;
     },
     writeLine(line: string): void {
@@ -99,6 +102,78 @@ function makeInteractiveIO(stdout: (text: string) => void): { io: IOHandler; clo
   };
 }
 
+interface ParsedArgs {
+  readonly help: boolean;
+  readonly positionals: string[];
+  readonly inputFile?: string;
+  readonly showPrompts: boolean;
+}
+
+function parseCommandArgs(args: readonly string[], allowIOFlags: boolean, command: string): ParsedArgs | { error: string } {
+  const positionals: string[] = [];
+  let inputFile: string | undefined;
+  let showPrompts = false;
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (!afterDoubleDash && arg === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && (arg === "--help" || arg === "-h")) {
+      return { help: true, positionals, showPrompts };
+    }
+    if (!afterDoubleDash && arg.startsWith("-")) {
+      if (!allowIOFlags) {
+        return { error: `Unknown option '${arg}' for 'fisca ${command}'. Run 'fisca --help' for usage.` };
+      }
+      if (arg === "--input" || arg === "-i") {
+        const next = args[i + 1];
+        if (!next || next.startsWith("-")) {
+          return { error: `'${arg}' requires a file path.` };
+        }
+        inputFile = next;
+        i += 1;
+        continue;
+      }
+      if (arg === "--prompts") {
+        showPrompts = true;
+        continue;
+      }
+      return { error: `Unknown option '${arg}' for 'fisca ${command}'. Run 'fisca --help' for usage.` };
+    }
+    positionals.push(arg);
+  }
+
+  return { help: false, positionals, ...(inputFile !== undefined ? { inputFile } : {}), showPrompts };
+}
+
+async function executeAst(
+  source: string,
+  filename: string,
+  inputFile: string | undefined,
+  showPrompts: boolean,
+  stdout: (text: string) => void,
+): Promise<void> {
+  const ast = compile(source, filename);
+  if (inputFile !== undefined) {
+    const lines = readLinesFromText(readFileSync(inputFile, "utf8"));
+    await interpret(ast, { filename, io: makeQueueIO(lines, stdout, showPrompts) });
+    return;
+  }
+  if (!processStdin.isTTY) {
+    await interpret(ast, { filename, io: makeLazyPipedIO(stdout, showPrompts) });
+    return;
+  }
+  const interactive = makeInteractiveIO(stdout);
+  try {
+    await interpret(ast, { filename, io: interactive.io });
+  } finally {
+    interactive.close();
+  }
+}
+
 export async function runCli(
   argv: readonly string[],
   streams: CliStreams = {
@@ -118,56 +193,47 @@ export async function runCli(
     return 0;
   }
 
+  if (command !== "run" && command !== "check" && command !== "ast" && command !== "tokens" && command !== "eval") {
+    streams.stderr(`Error: Unknown command '${command}'. Run 'fisca --help' for usage.\n`);
+    return 1;
+  }
+
+  const allowIO = command === "run" || command === "eval";
+  const parsed = parseCommandArgs(rest, allowIO, command);
+  if ("error" in parsed) {
+    streams.stderr(`Error: ${parsed.error}\n`);
+    return 1;
+  }
+  if (parsed.help) {
+    streams.stdout(HELP_TEXT);
+    return 0;
+  }
+
   let source = "";
   let filename = "<eval>";
 
   try {
     if (command === "eval") {
-      if (rest.length === 0) {
+      if (parsed.positionals.length === 0) {
         streams.stderr("Error: 'fisca eval' requires inline Fisca code.\n");
         return 1;
       }
-      source = rest.join(" ");
-      filename = "<eval>";
-      const ast = compile(source, filename);
-      const io = processStdin.isTTY ? makeQueueIO([], streams.stdout, false) : makeLazyPipedIO(streams.stdout, false);
-      await interpret(ast, { filename, io });
+      source = parsed.positionals.join(" ");
+      await executeAst(source, filename, parsed.inputFile, parsed.showPrompts, streams.stdout);
       return 0;
     }
 
-    if (command !== "run" && command !== "check" && command !== "ast" && command !== "tokens") {
-      streams.stderr(`Error: Unknown command '${command}'. Run 'fisca --help' for usage.\n`);
-      return 1;
-    }
-
-    const filePath = rest[0];
-    if (!filePath) {
+    if (parsed.positionals.length === 0) {
       streams.stderr(`Error: 'fisca ${command}' requires a .fsc file path.\n`);
       return 1;
     }
-
-    let inputFile: string | undefined;
-    let showPrompts = false;
-    for (let i = 1; i < rest.length; i += 1) {
-      const arg = rest[i];
-      if (arg === "--input" || arg === "-i") {
-        const next = rest[i + 1];
-        if (!next) {
-          streams.stderr(`Error: '${arg}' requires a file path.\n`);
-          return 1;
-        }
-        inputFile = next;
-        i += 1;
-      } else if (arg === "--prompts") {
-        showPrompts = true;
-      } else {
-        streams.stderr(`Error: Unknown option '${arg}'. Run 'fisca --help' for usage.\n`);
-        return 1;
-      }
+    if (parsed.positionals.length > 1) {
+      streams.stderr(`Error: Unexpected extra argument '${parsed.positionals[1]}'.\n`);
+      return 1;
     }
 
-    filename = filePath;
-    source = readFileSync(filePath, "utf8");
+    filename = parsed.positionals[0]!;
+    source = readFileSync(filename, "utf8");
 
     if (command === "tokens") {
       const tokens = tokenize(source, filename);
@@ -175,36 +241,17 @@ export async function runCli(
       return 0;
     }
 
-    const ast = compile(source, filename);
+    if (command === "run") {
+      await executeAst(source, filename, parsed.inputFile, parsed.showPrompts, streams.stdout);
+      return 0;
+    }
 
+    const ast = compile(source, filename);
     if (command === "check") {
       streams.stdout(`OK: ${filename} (folio ${ast.name})\n`);
       return 0;
     }
-
-    if (command === "ast") {
-      streams.stdout(`${JSON.stringify(ast, null, 2)}\n`);
-      return 0;
-    }
-
-    // command === "run"
-    if (inputFile !== undefined) {
-      const lines = readLinesFromText(readFileSync(inputFile, "utf8"));
-      await interpret(ast, { filename, io: makeQueueIO(lines, streams.stdout, showPrompts) });
-      return 0;
-    }
-
-    if (!processStdin.isTTY) {
-      await interpret(ast, { filename, io: makeLazyPipedIO(streams.stdout, showPrompts) });
-      return 0;
-    }
-
-    const interactive = makeInteractiveIO(streams.stdout);
-    try {
-      await interpret(ast, { filename, io: interactive.io });
-    } finally {
-      interactive.close();
-    }
+    streams.stdout(`${JSON.stringify(ast, null, 2)}\n`);
     return 0;
   } catch (err) {
     if (err instanceof FiscaError) {
@@ -221,11 +268,12 @@ function isDirectExecution(): boolean {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    const resolved = pathToFileURL(realpathSync(resolve(entry))).href;
+    const resolvedEntry = pathToFileURL(realpathSync(resolve(entry))).href;
+    const resolvedSelf = pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href;
     if (process.platform === "win32") {
-      return resolved.toLowerCase() === import.meta.url.toLowerCase();
+      return resolvedEntry.toLowerCase() === resolvedSelf.toLowerCase();
     }
-    return resolved === import.meta.url;
+    return resolvedEntry === resolvedSelf;
   } catch {
     return false;
   }

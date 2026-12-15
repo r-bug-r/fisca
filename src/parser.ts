@@ -36,6 +36,8 @@ const REL_OPS: ReadonlyMap<TokenType, BinaryOp> = new Map([
   ["GT_EQ", ">="],
 ]);
 
+const SYNTHETIC_EOF: Token = { type: "EOF", lexeme: "", span: { line: 1, column: 1, length: 1 } };
+
 class Parser {
   private readonly tokens: readonly Token[];
   private readonly filename?: string;
@@ -47,7 +49,7 @@ class Parser {
   }
 
   private peek(offset = 0): Token {
-    return this.tokens[this.current + offset] ?? this.tokens[this.tokens.length - 1]!;
+    return this.tokens[this.current + offset] ?? this.tokens[this.tokens.length - 1] ?? SYNTHETIC_EOF;
   }
 
   private previous(): Token {

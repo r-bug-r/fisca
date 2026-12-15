@@ -156,17 +156,46 @@ export class Decimal {
   }
 
   /**
-   * Non-negative integer exponentiation with bounded working scale,
-   * then rounded once to targetScale via roundTiesToEven.
+   * Non-negative integer exponentiation via binary exponentiation.
+   * Any intermediate product exceeding max(targetScale, 16) fractional digits is
+   * rounded to that working scale via roundTiesToEven; the final value is then
+   * rounded to targetScale. Guards integer-part growth via maxBits.
    */
-  pow(exponent: bigint, targetScale: number): Decimal {
+  pow(exponent: bigint, targetScale: number, maxBits = 1_000_000n): Decimal {
     if (exponent < 0n) {
       throw new Error("Negative exponent is not supported");
     }
     if (exponent === 0n) {
       return Decimal.ONE;
     }
+    if (this.unscaled === 0n) {
+      return Decimal.ZERO;
+    }
     const workScale = Math.max(targetScale, RATE_POW_WORK_SCALE);
+    const workLimitBits = maxBits + BigInt(Math.ceil(workScale * Math.LOG2E * Math.LN10)) + 64n;
+
+    // Fast pre-check on magnitude when |this| > 1 to avoid huge intermediate BigInts.
+    const absUnscaled = this.unscaled < 0n ? -this.unscaled : this.unscaled;
+    const scalePow = pow10(this.scale);
+    if (absUnscaled > scalePow) {
+      const approxLog2 = (n: bigint): number => {
+        const bits = BigInt(n.toString(2).length);
+        const shift = bits > 53n ? bits - 53n : 0n;
+        return Number(shift) + Math.log2(Number(n >> shift));
+      };
+      const log2Base = approxLog2(absUnscaled) - approxLog2(scalePow);
+      if (log2Base > 0 && log2Base * Number(exponent) > Number(maxBits) + 1) {
+        throw new Error(`Exponentiation result exceeds maximum supported bit width (${maxBits})`);
+      }
+    }
+
+    const checkBits = (d: Decimal): void => {
+      const mag = d.unscaled < 0n ? -d.unscaled : d.unscaled;
+      if (mag > 0n && BigInt(mag.toString(2).length) > workLimitBits) {
+        throw new Error(`Exponentiation result exceeds maximum supported bit width (${maxBits})`);
+      }
+    };
+
     let base: Decimal = this;
     let result: Decimal = Decimal.ONE;
     let exp = exponent;
@@ -176,6 +205,7 @@ export class Decimal {
         if (result.scale > workScale) {
           result = result.roundHalfEven(workScale);
         }
+        checkBits(result);
       }
       exp >>= 1n;
       if (exp > 0n) {
@@ -183,9 +213,16 @@ export class Decimal {
         if (base.scale > workScale) {
           base = base.roundHalfEven(workScale);
         }
+        checkBits(base);
       }
     }
-    return result.scale > targetScale ? result.roundHalfEven(targetScale) : result;
+    const finalVal = result.scale > targetScale ? result.roundHalfEven(targetScale) : result;
+    const finalMag = finalVal.unscaled < 0n ? -finalVal.unscaled : finalVal.unscaled;
+    const finalInt = finalVal.scale > 0 ? finalMag / pow10(finalVal.scale) : finalMag;
+    if (finalInt > 0n && BigInt(finalInt.toString(2).length) > maxBits) {
+      throw new Error(`Exponentiation result exceeds maximum supported bit width (${maxBits})`);
+    }
+    return finalVal;
   }
 
   cmp(other: Decimal): -1 | 0 | 1 {
