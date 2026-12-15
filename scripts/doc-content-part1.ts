@@ -12,11 +12,11 @@ export function buildPart1(sliceSection: EbnfSliceFn): DocBlock[] {
     { kind: "h2", text: "1.1 Background of the Proposed Programming Language" },
     {
       kind: "p",
-      text: "Modern software runs on general-purpose programming languages such as Java, Python, and JavaScript. While these languages excel at broad engineering tasks, their default design choices create recurring hazards in financial and business-rule software. Most notably, binary floating-point arithmetic defined by the base-2 formats of the Institute of Electrical and Electronics Engineers (IEEE, 2019) cannot represent common decimal fractions such as 0.10 or 0.20 exactly, producing well-known discrepancies where `0.1 + 0.2` evaluates to `0.30000000000000004` (Cowlishaw, 2003). In billing, payroll, tax assessment, and loan amortization, even a single-cent rounding drift erodes audit integrity.",
+      text: "Most software relies on general-purpose languages like Java, Python, and JavaScript. They handle general engineering well, yet their default behavior causes repeated bugs in financial code. The binary floating-point formats defined by the Institute of Electrical and Electronics Engineers (IEEE, 2019) cannot store common decimals such as 0.10 or 0.20 exactly, so `0.1 + 0.2` evaluates to `0.30000000000000004` (Cowlishaw, 2003). In billing, payroll, tax brackets, or loan schedules, even one cent of drift breaks an audit.",
     },
     {
       kind: "p",
-      text: "A second recurring problem is rule opacity. Business logic governing loan eligibility, tiered taxes, and repayment schedules is frequently buried inside verbose application boilerplate or duplicated across fragile spreadsheets. Domain-specific languages (DSLs) address this gap by providing compact, domain-aligned notation that both developers and domain reviewers can read directly (Fowler, 2011). **Fisca** (file extension `.fsc`) is a purpose-built language for exact financial computation and auditable business rules. It embeds base-10 arithmetic, percentage rates, explicit mutability, dimensional type safety, and bounded loop termination directly into its core syntax and semantics, drawing inspiration from Java's discipline of explicit static typing and exact decimal calculation without renaming an existing language's keywords.",
+      text: "Hidden logic is a second issue. Teams often bury loan rules, tax tiers, and repayment math inside heavy application code or copy them across fragile spreadsheets. Domain-specific languages (DSLs) fix this by offering tight notation that both programmers and domain reviewers can read directly (Fowler, 2011). **Fisca** (file extension `.fsc`) is built specifically for exact financial math and auditable business rules. It places base-10 numbers, percentage rates, explicit mutability, dimensional type safety, and capped loops straight into the language core. The design draws on Java's strict static typing and exact decimal discipline without renaming another language's keywords.",
     },
 
     { kind: "h2", text: "1.2 Language Name and Meaning" },
@@ -24,30 +24,30 @@ export function buildPart1(sliceSection: EbnfSliceFn): DocBlock[] {
       kind: "bullets",
       items: [
         "**Name of the language:** **Fisca** (source file extension: `.fsc`; command-line tool: `fisca`; version `0.1.0`).",
-        "**Meaning or inspiration behind the name:** *Fisca* is derived from the Latin word *fiscus*, historically referring to the woven basket or public treasury used to hold state funds and the etymological root of the modern English word *fiscal*.",
-        "**Reason for choosing the name:** The name is short, phonetic, and globally recognizable, directly communicating the language's focus on public and private financial reckoning, ledger discipline, and auditable policy computation. It also remains distinct from existing language names so the specification and its reference runtime can be maintained independently as an open-source project on GitHub.",
+        "**Meaning or inspiration behind the name:** *Fisca* comes from the Latin word *fiscus*, the woven basket or public treasury used to hold state funds and the root of the English word *fiscal*.",
+        "**Reason for choosing the name:** The name is short, clear, and easy to pronounce. It points straight to budgets, ledgers, and policy math, while staying distinct from existing language names so we can maintain the spec and runtime openly on GitHub.",
       ],
     },
 
     { kind: "h2", text: "1.3 Purpose and Objectives" },
     {
       kind: "p",
-      text: "The main purpose of Fisca is to provide a compact, deterministic, and human-auditable language in which financial policies and calculations remain exact by default, safe against unit and mutation errors, and guaranteed to terminate.",
+      text: "Fisca gives teams a small, deterministic, readable language where financial math stays exact by default, rejects unit and mutation mistakes, and always terminates.",
     },
     {
       kind: "bullets",
       items: [
-        "**Problem addressed:** General-purpose languages expose financial rules to binary floating-point rounding drift, accidental unit mixing (such as multiplying two currency amounts or passing a whole number `6` instead of `0.06` for a 6% rate), implicit type coercions, accidental mutation of policy constants, and unbounded `while` loops (for example, negative amortization where a monthly payment is smaller than accrued monthly interest).",
-        "**Primary application:** Authoring, verifying, and executing deterministic financial calculations and auditable business rules, including loan amortization, tiered tax brackets, payroll withholding, pricing/fee policies, and compound savings projections.",
-        "**Intended users:** Software engineers building fintech or enterprise backends, financial analysts and auditors reviewing executable policy code (Mernik et al., 2005), payroll and HR teams or small-business tool builders, and computer science students and educators studying deterministic language design.",
-        "**Main objectives:** (1) Guarantee exact base-10 arithmetic with deterministic IEEE 754 round-half-to-even rounding; (2) separate immutable policy parameters (`fix`) from mutable calculation state (`set`); (3) enforce dimensional type safety statically before execution; (4) eliminate runaway iteration via mandatory bounded loop caps (`until ... cap ...`); and (5) maintain a concise, token-level LL(1) ISO/IEC 14977 EBNF grammar paired with a reference implementation having zero runtime dependencies.",
+        "**Problem addressed:** General-purpose languages expose financial rules to binary floating-point drift, accidental unit mixing (multiplying two money amounts, or passing `6` instead of `0.06` for a 6% rate), implicit type conversions, accidental edits to policy constants, and infinite `while` loops (such as negative amortization, where a monthly payment does not cover accrued interest).",
+        "**Primary application:** Writing, checking, and running deterministic financial calculations and auditable business rules, including loan schedules, tiered tax brackets, payroll withholding, fee policies, and compound savings projections.",
+        "**Intended users:** Backend and fintech engineers, financial analysts and auditors reviewing executable policy rules (Mernik et al., 2005), payroll and HR teams or small-business builders, and computer science students and educators studying language design.",
+        "**Main objectives:** (1) Keep all monetary and rate math in exact base-10 with IEEE 754 round-half-to-even rounding; (2) separate fixed policy values (`fix`) from mutable state (`set`); (3) enforce dimensional type safety before code runs; (4) stop runaway loops with mandatory `cap` limits on `until`; and (5) keep a small, token-level LL(1) ISO/IEC 14977 EBNF grammar backed by a reference runtime with zero runtime dependencies.",
       ],
     },
 
     { kind: "h2", text: "1.4 Target Users and Applications" },
     {
       kind: "p",
-      text: "Because Fisca is parsed, typechecked, and executed deterministically without hidden platform dependencies, it supports both standalone command-line execution and direct embedding inside JavaScript/TypeScript host services. Table 1 summarizes the primary user groups and application domains.",
+      text: "Fisca parses, typechecks, and runs the same way on every machine, with no hidden platform dependencies. Teams can run `.fsc` files from the command line or embed the runtime inside JavaScript and TypeScript services. Table 1 maps the main user groups to concrete use cases.",
     },
     {
       kind: "table",
@@ -84,30 +84,25 @@ export function buildPart1(sliceSection: EbnfSliceFn): DocBlock[] {
     { kind: "h2", text: "2.2 Description of the Selected Paradigm" },
     {
       kind: "p",
-      text: "As a **domain-specific language**, Fisca trades universal applicability for high expressive precision inside a focused problem domain, following the external-DSL pattern in which the language owns an independent grammar, lexer, parser, and semantic analyzer rather than piggybacking on host-language syntax (Fowler, 2011; Mernik et al., 2005). In Fisca, domain concepts such as `money`, `rate`, `folio`, `cycle`, and bounded `until ... cap ...` are first-class syntactic constructs rather than add-on library calls.",
+      text: "As a **domain-specific language**, Fisca gives up general-purpose reach to express one problem domain cleanly. It follows the external-DSL pattern, owning its own grammar, lexer, parser, and typechecker rather than borrowing host-language syntax (Fowler, 2011; Mernik et al., 2005). Domain ideas like `money`, `rate`, `folio`, `cycle`, and bounded `until ... cap ...` live directly in the grammar instead of add-on libraries.",
     },
     {
       kind: "p",
-      text: "As a **structured imperative** language, Fisca models computation as an ordered sequence of explicit state transitions over named, typed memory locations (Scott & Aldrich, 2025; Sebesta, 2019). Consistent with the structured programming theorem established by Böhm and Jacopini (1966), all control flow in Fisca is restricted to **sequence**, **selection** (`when`), and **iteration** (`cycle` and `until ... cap ...`). Unstructured jumps such as `goto`, as well as abrupt exit statements (`break` and `continue`), are intentionally omitted in v0.1 so every block maintains single-entry, single-exit semantics that simplify both static analysis and human auditing (Aho et al., 2007). Notably, while the Böhm and Jacopini theorem attains Turing completeness through *unbounded* iteration, Fisca v0.1 deliberately omits recursion and bounds every `until` loop with a mandatory `cap`. This makes Fisca v0.1 a **total (always-terminating, non-Turing-complete)** domain-specific language: a defining design characteristic for financial rule engines where guaranteed termination outweighs arbitrary general-purpose computation.",
+      text: "As a **structured imperative** language, Fisca runs step by step, updating named, typed variables in order (Scott & Aldrich, 2025; Sebesta, 2019). Following the structured programming theorem of Böhm and Jacopini (1966), all control flow stays within **sequence**, **selection** (`when`), and **iteration** (`cycle` and `until ... cap ...`). Fisca v0.1 omits `goto`, `break`, and `continue` so every block has one entry point and one exit point, keeping static checks and human audits simple (Aho et al., 2007). The Böhm and Jacopini theorem reaches Turing completeness through *unbounded* loops. Fisca v0.1 leaves out recursion and puts a mandatory `cap` on every `until` loop instead. That choice makes Fisca v0.1 a **total (always-terminating, non-Turing-complete)** DSL: in financial rule engines, guaranteed termination matters more than arbitrary general-purpose power.",
     },
 
     { kind: "h2", text: "2.3 Design Rationale" },
     {
       kind: "p",
-      text: "A purely functional or logical paradigm works well for declarative constraints, yet financial workflows such as amortizing a loan or accumulating payroll across quarters are naturally described and audited step by step: compute period interest, add it to the running balance, subtract the payment, and record the resulting entry. A structured imperative core matches how accountants already trace ledgers on paper, while the DSL wrapper eliminates the ceremony of general-purpose object-oriented languages (Fowler, 2011; Mernik et al., 2005).",
+      text: "Functional and logical languages fit declarative constraints well, yet financial routines like loan schedules and quarterly payroll are naturally traced one step at a time. You compute period interest, add it to the balance, subtract the payment, and record the new total. A structured imperative core mirrors how accountants already work on paper, while a focused DSL strips away the boilerplate of general-purpose OOP (Fowler, 2011; Mernik et al., 2005).",
     },
     {
       kind: "p",
-      text: "Evaluated against Sebesta's (2019) four language evaluation criteria, Fisca prioritizes **reliability** and **readability** above syntactic brevity:",
+      text: "Measured against Sebesta's (2019) four language criteria, Fisca puts **readability** and **reliability** ahead of terse syntax. For **readability**, it keeps just 26 lowercase keywords (all actively used), marks mutable and fixed bindings with `set` and `fix`, branches with plain `when`/`otherwise`, and writes rates directly as `5.25%`. For **writability**, compare exact interest in Java, which needs `BigDecimal` chains such as `balance.multiply(annualRate)` followed by `.setScale(2, RoundingMode.HALF_EVEN)` (Gosling et al., 2023; Oracle, 2023), with Fisca's `balance * annual_rate`. Fisca keeps the same exact base-10 math and static typing in a fraction of the noise.",
     },
     {
-      kind: "bullets",
-      items: [
-        "**Readability:** A compact set of 26 lowercase reserved keywords (every one actively used in the grammar), explicit `set`/`fix` mutability markers, natural `when`/`otherwise` branching, and native `5.25%` rate literals allow domain reviewers to read rules without decoding cryptic operator symbols.",
-        "**Writability:** Expressing exact interest in Java requires importing and calling verbose `BigDecimal` methods such as `balance.multiply(annualRate).setScale(2, RoundingMode.HALF_EVEN)` (Gosling et al., 2023; Oracle, 2023). Fisca reduces this to `balance * annual_rate` while preserving the same exact base-10 semantics and strict static typing.",
-        "**Reliability:** Static checks catch mismatches before execution begins: static type checking (Pierce, 2002), mandatory variable initialization, forbidden shadowing, strict dimensional rules (rejecting `money * money`), and mandatory braces around blocks. At runtime, strict typed input parsing and mandatory `cap` limits on `until` loops catch malformed input and prevent infinite iteration.",
-        "**Cost (Learning and Maintenance):** Developers familiar with Java, TypeScript, or Python learn Fisca's 42-rule grammar in minutes. The reference interpreter is written in TypeScript with zero runtime dependencies and verified directly against `spec/fisca.ebnf`, lowering long-term maintenance cost.",
-      ],
+      kind: "p",
+      text: "For **reliability**, static checks catch errors before a program ever runs: strict typing (Pierce, 2002), mandatory initialization, no variable shadowing, dimensional guards that reject `money * money`, and mandatory braces on every block. At runtime, strict typed input parsing stops bad values at the door, and mandatory `cap` limits prevent infinite loops. For **cost**, developers who know Java, TypeScript, or Python can learn Fisca's 42-rule grammar in minutes. The reference interpreter runs on TypeScript with zero runtime dependencies and verifies itself against `spec/fisca.ebnf`, keeping long-term maintenance cheap.",
     },
     {
       kind: "table",
@@ -131,14 +126,14 @@ export function buildPart1(sliceSection: EbnfSliceFn): DocBlock[] {
     { kind: "h1", text: "III. LANGUAGE DESIGN AND SPECIFICATIONS" },
     {
       kind: "p",
-      text: "Every executable Fisca file defines a single named **`folio`** (analogous to an accounting ledger sheet) using the form `folio Name { ... }`. Simple statements terminate with a semicolon (`;`), compound bodies require curly braces (`{ ... }`), single-line comments begin with `//`, and non-nested block comments are enclosed in `/* ... */`. Throughout this section, informal **Syntax** templates use `<placeholder>` for required elements, `[ ... ]` for optional clauses, `|` for alternatives, and `...` for repetition; **EBNF Grammar** boxes present exact formal ISO/IEC 14977 productions; and **Explanation** / **Execution Behavior** describe semantics (what happens at check time and runtime). Every EBNF block is extracted directly from `spec/fisca.ebnf`, and every fenced Fisca code listing in this document is mechanically parsed against that grammar.",
+      text: "Every Fisca file holds one named **`folio`** (like a single accounting ledger sheet) written `folio Name { ... }`. Simple statements end with `;`, compound blocks require `{ ... }`, line comments start with `//`, and non-nested block comments use `/* ... */`. In this section, informal **Syntax** boxes use `<placeholder>` for required parts, `[ ... ]` for optional clauses, `|` for choices, and `...` for repetition. **EBNF Grammar** boxes show exact ISO/IEC 14977 productions copied directly from `spec/fisca.ebnf`, and **Explanation** / **Execution Behavior** describe what happens at check time and runtime. Our automated verifier parses every fenced Fisca listing here straight against `spec/fisca.ebnf`.",
     },
 
     // 3.1 Variable Declaration
     { kind: "h2", text: "3.1 Variable Declaration" },
     {
       kind: "p",
-      text: "Fisca uses **explicit, statically typed variable declarations** with **explicit mutability** and **mandatory initialization**. Implicit declarations (such as assigning to an unintroduced variable in Python) are forbidden because a single typo would silently introduce a new zeroed or misaligned variable in a financial calculation (Scott & Aldrich, 2025; Sebesta, 2019). Every variable must specify one of two mutability keywords: **`set`** for mutable state (such as a running balance or counter) or **`fix`** for an immutable binding (such as a policy fee rate or tax threshold). Once bound, a `fix` identifier cannot be reassigned or targeted by `read`. (The sole header-introduced binding is the immutable `int` counter introduced automatically by a `cycle` statement header, detailed in Section 3.6A.)",
+      text: "Fisca requires **explicit, statically typed declarations** with **explicit mutability** and **mandatory initialization**. Implicit declarations, like assigning to a fresh name in Python, are disallowed because one typo can silently create a stray variable in a financial formula (Scott & Aldrich, 2025; Sebesta, 2019). Each declaration starts with **`set`** for mutable state (running balances, counters) or **`fix`** for an immutable constant (fee rates, tax thresholds). Once bound, a `fix` name cannot be reassigned or targeted by `read`. The only header-introduced binding is the immutable `int` counter declared by a `cycle` loop (Section 3.6A).",
     },
     {
       kind: "table",
@@ -186,15 +181,16 @@ is_approved = true;`,
     },
     { kind: "p", text: "**Explanation (Semantics):**" },
     {
-      kind: "bullets",
-      items: [
-        "**Static type checking and binding:** Before execution starts, the typechecker evaluates the initializer expression in the *current scope prior to binding the new identifier* (so `set x: int = x;` is rejected, while `set a: int = 1; set b: int = a;` succeeds) and verifies that its static type matches `<type_name>` identically. No implicit widening or narrowing conversions occur (for example, `set x: money = 10;` is rejected; `10.00` must be written) (Pierce, 2002).",
-        "**Exact base-10 rounding:** All `money` values use exact decimal arithmetic backed by arbitrary-precision integers, eliminating base-2 representation error (Cowlishaw, 2003; Oracle, 2023). Monetary literals with one fractional digit are zero-padded (`12.5` becomes `12.50`), whereas leading- or trailing-dot forms (`.50`, `10.`) are invalid lexically and must be written `0.50` and `10.00`. Literals with more than two fractional digits and `money`-producing multiplications or divisions are quantized to two decimal places using IEEE 754 `roundTiesToEven` (banker's rounding), which rounds exact halfway ties to the nearest even digit (for example, `0.005` becomes `0.00` and `0.015` becomes `0.02`) to eliminate upward bias over thousands of transactions (IEEE, 2019). Negative zero (`-0.00`) is normalized to `0.00`.",
-        "**Rate scaling:** Writing `5.25%` creates a `rate` holding the exact numeric ratio `0.0525`, preventing the common defect of multiplying currency by `5.25` instead of `0.0525`. Rate literals with more than 6 fractional percentage digits (more than 8 decimal ratio digits) are rounded to scale 8 via `roundTiesToEven`.",
-        "**Reassignment (`assign_stmt`):** An assignment `<identifier> = <expression>;` requires that `<identifier>` already be declared in the current or an enclosing scope, be mutable (`set`, not `fix` and not an immutable `cycle` loop counter), and receive an expression whose static type matches the binding's declared type identically. At runtime, the existing binding is updated in place without introducing a new variable.",
-        "**Implications and trade-offs (explicit vs. implicit):** Requiring explicit static declarations with `set`/`fix` and mandatory initialization brings concrete benefits: typos are caught statically before execution, every variable's domain type and mutability are visible inline to auditors, uninitialized or null values cannot exist, and dimensional type checking works without whole-program inference. The intentional trade-off is slightly higher verbosity (lower writability): authors must initialize variables such as `set principal: money = 0.00;` before reading input, write `10.00` instead of `10`, forego local type inference, and decide `set` versus `fix` upfront. For financial rules, Fisca explicitly favors reliability and audit clarity over terse keystrokes (Sebesta, 2019).",
-        "**Lexical scoping and no shadowing:** Every `{ ... }` block introduces a new lexical scope. Variables declared inside a block are destroyed when the block exits. Redeclaring an identifier in the same scope *or* shadowing an identifier from an enclosing scope is a static error, preventing accidental masking of outer financial totals. Note that a `folio` name resides in its own top-level unit namespace separate from local variables.",
-      ],
+      kind: "p",
+      text: "Before any code runs, the typechecker evaluates the initializer in the *current scope prior to binding the new identifier* (so `set x: int = x;` fails, while `set a: int = 1; set b: int = a;` passes) and checks that its type matches `<type_name>` exactly. Fisca performs no implicit type conversions: `set x: money = 10;` fails, and the author must write `10.00` (Pierce, 2002). Standalone reassignment (`assign_stmt`, written `<identifier> = <expression>;`) requires a variable already declared in the current or an enclosing scope, declared mutable with `set` (not `fix` and not a `cycle` counter), with a matching right-hand type. At runtime, it updates the existing binding in place.",
+    },
+    {
+      kind: "p",
+      text: "Every `money` value uses exact base-10 arithmetic backed by arbitrary-precision integers, avoiding base-2 float errors altogether (Cowlishaw, 2003; Oracle, 2023). One-decimal literals are zero-padded (`12.5` becomes `12.50`), while leading- or trailing-dot forms (`.50`, `10.`) are lexical errors. Literals with more than two decimals, along with `money`-producing multiplications and divisions, round to two decimals using IEEE 754 `roundTiesToEven` (banker's rounding): exact halfway ties round to the nearest even digit (`0.005` becomes `0.00`; `0.015` becomes `0.02`), removing upward bias across large batches (IEEE, 2019). Negative zero (`-0.00`) normalizes to `0.00`. Writing `5.25%` produces a `rate` holding `0.0525`, preventing 100x scale mistakes; rate literals with more than 6 fractional percentage digits (over 8 decimal ratio digits) round to scale 8 via `roundTiesToEven`.",
+    },
+    {
+      kind: "p",
+      text: "Every `{ ... }` block opens a fresh lexical scope whose local variables disappear on block exit. Redeclaring a name in the same scope or shadowing a name from an outer scope is a static error, so inner blocks cannot quietly hide outer totals. (The top-level `folio` name lives in its own unit namespace, separate from local variables.) Requiring explicit `set`/`fix` declarations with mandatory initialization has a clear trade-off. On the positive side, typos fail before execution, every variable's type and mutability are readable inline, uninitialized or null values cannot exist, and dimensional type checking works without whole-program inference. The cost is extra keystrokes: authors must write `set principal: money = 0.00;` before `read`, write `10.00` instead of `10`, forego local type inference, and pick `set` or `fix` upfront. For financial rules, reliability and audit clarity outweigh shorter lines (Sebesta, 2019).",
     },
 
     // 3.2 Identifier Naming Rules
@@ -267,7 +263,7 @@ is_approved = true;`,
     },
     {
       kind: "p",
-      text: "**Rationale:** Every naming constraint reinforces readability, portability, and parser simplicity (Sebesta, 2019). Requiring an **initial ASCII letter** separates numeric literals (such as `2026`) cleanly from identifiers. Restricting identifiers to **ASCII-only** characters prevents Unicode homoglyph spoofing (visually identical letters from different scripts) in audited financial code and guarantees cross-platform portability. Allowing **internal underscores** (`_`) supports readable multi-word names without conflicting with subtraction (`-`), currency symbols (`$`), or rate suffixes (`%`), while forbidding **leading underscores** avoids obscure internal-name conventions (like `__tmp`). **Case sensitivity** gives uniform, locale-independent lookup matching Java (Gosling et al., 2023); its classic readability caveat (confusing `taxRate` and `taxrate`) is mitigated by the `snake_case` convention. The **64-character maximum length** keeps diagnostics, tables, and audit logs readable while avoiding arbitrary truncation (Sebesta, 2019). Finally, **strictly reserving all 26 keywords** eliminates ambiguous statements such as `when when == true`, and **forbidding shadowing** prevents inner blocks from silently masking outer balances.",
+      text: "**Rationale:** Every naming rule serves clarity, portability, or simple parsing (Sebesta, 2019). Starting with an **ASCII letter** keeps identifiers separate from numbers like `2026`. Sticking to **ASCII characters** blocks Unicode homoglyph spoofing (look-alike letters from different scripts) in audited rules and keeps files portable across systems. Allowing **internal underscores** (`_`) makes multi-word names easy to read without clashing with `-`, `$`, or `%`, while banning **leading underscores** keeps cryptic internal names like `__tmp` out of business code. **Case sensitivity** gives uniform, locale-free lookup matching Java (Gosling et al., 2023); its well-known risk (confusing `taxRate` and `taxrate`) is lowered by sticking to `snake_case`. Capping length at **64 characters** keeps error messages and reports tidy without silent truncation (Sebesta, 2019). Reserving all **26 keywords** strictly removes ambiguous code like `when when == true`, and banning **shadowing** stops inner blocks from hiding outer balances.",
     },
 
     // 3.3 Input and Output Statements
@@ -300,7 +296,7 @@ read "Enter loan term in months: " into term_months;`,
     { kind: "p", text: "**Explanation (Semantics):**" },
     {
       kind: "p",
-      text: "The `read` statement accepts one line of text from the active input stream (standard input by default) and stores it into an already-declared **mutable** (`set`) variable. Reading into an undeclared identifier, a `fix` constant, or an immutable `cycle` loop counter is rejected statically before execution. If an optional prompt string is supplied, it must be a literal `string_literal` (not a `text` variable or expression) so the parser can dispatch `STRING_LITERAL` versus `IDENT` with one token of lookahead. During interactive execution, the runtime displays the prompt without a trailing newline before reading the line (the CLI suppresses prompts in piped or `--input` batch mode unless `--prompts` is passed). Leading and trailing whitespace are trimmed, and the text is parsed strictly against the target variable's declared static type:",
+      text: "The `read` statement reads one line from the input stream (standard input by default) and stores it in an existing **mutable** (`set`) variable. Targeting an undeclared name, a `fix` constant, or an immutable `cycle` counter fails at typecheck time. Any optional prompt must be a `string_literal` (not a `text` variable or expression) so the parser can tell `STRING_LITERAL` from `IDENT` in one token. In interactive mode, Fisca writes the prompt with no trailing newline before waiting for input; the CLI suppresses prompts in piped or `--input` batch runs unless `--prompts` is passed. Fisca trims outer whitespace and parses the line strictly against the variable's declared type:",
     },
     {
       kind: "table",
@@ -318,7 +314,7 @@ read "Enter loan term in months: " into term_months;`,
     },
     {
       kind: "p",
-      text: "If the input stream reaches end-of-file (EOF) unexpectedly or the value violates the target type's pattern, Fisca halts deterministically with a `RuntimeError` reporting the exact line and expected type rather than storing a default `0` or corrupting subsequent balances.",
+      text: "If input hits end-of-file (EOF) early or fails the type's pattern, Fisca stops with a `RuntimeError` showing the line and expected type instead of silently storing `0` or corrupting later balances.",
     },
 
     { kind: "h3", text: "B. Output Statement (`emit`)" },
@@ -346,14 +342,14 @@ emit "Approved: ", is_approved, " | Fee: ", principal * 1.5%;`,
     { kind: "p", text: "**Explanation (Semantics):**" },
     {
       kind: "p",
-      text: "The `emit` statement accepts one or more comma-separated expressions (at least one is required). Expressions are evaluated strictly from **left to right**, ensuring deterministic behavior even when formatting complex calculations. Each value is converted to its canonical textual form (Table 3: `money` always displays two fractional digits such as `750.00`; `rate` displays as a percentage with redundant trailing fractional zeros trimmed such as `6%` or `5.25%`; `int` renders base-10 digits; `bool` renders `true` or `false`; `text` renders unquoted characters with escapes resolved). Formatted pieces are concatenated directly with **no hidden separator spaces** (giving authors full control over punctuation and alignment) and terminated by a single newline (`\\n`). Supporting multiple arguments in `emit` removes the need for implicit string-plus-number coercion while keeping output statements concise.",
+      text: "The `emit` statement takes one or more comma-separated expressions and evaluates them strictly from **left to right**. Each value converts to its standard text form (Table 3: `money` prints two fixed decimals like `750.00`; `rate` prints as a percentage without extra trailing zeros like `6%` or `5.25%`; `int` prints base-10 digits; `bool` prints `true` or `false`; `text` prints unquoted characters with escapes resolved). Fisca joins the parts directly with **no hidden separator spaces**, giving authors exact control over spacing and punctuation, and appends one newline (`\\n`). Allowing multiple arguments in `emit` keeps output statements short without needing implicit string-plus-number coercion.",
     },
 
     // 3.4 Operators
     { kind: "h2", text: "3.4 Arithmetic, Relational, and Logical Operators" },
     {
       kind: "p",
-      text: "Fisca supports arithmetic, relational, and logical operators across its five primitive types. Because `text + money` is forbidden and `money * money` is dimensionally meaningless, every operator obeys a strict static type signature (Pierce, 2002). Table 7 catalogs all 17 expression operators supported by Fisca (19 rows showing overloaded `+` and `/` separately), Table 8 specifies precedence and associativity, and Table 9 defines the complete dimensional type matrix. Note that **`=`** is intentionally **not** an expression operator in Fisca: it is a statement-level initialization/assignment token restricted to `var_decl` and `assign_stmt` (Section 3.1). Separating `=` from the expression equality operator `==` forbids chained assignments (`a = b = 0`) and eliminates classic C-style bugs such as `when x = 5` (Sebesta, 2019).",
+      text: "Fisca includes arithmetic, relational, and logical operators across its five primitive types. Because `text + money` is disallowed and `money * money` makes no dimensional sense, every operator has a strict static type signature (Pierce, 2002). Table 7 lists all 17 expression operators (19 rows showing overloaded `+` and `/` separately), Table 8 sets precedence and associativity, and Table 9 maps out allowed type pairs. **`=`** is **not** an expression operator in Fisca: it only appears at the statement level inside `var_decl` and `assign_stmt` (Section 3.1). Keeping `=` separate from `==` blocks chained assignments (`a = b = 0`) and classic C-style `when x = 5` typos (Sebesta, 2019).",
     },
     {
       kind: "table",
@@ -433,7 +429,11 @@ emit "Approved: ", is_approved, " | Fee: ", principal * 1.5%;`,
     },
     {
       kind: "p",
-      text: "**Key Design Choices:** (1) **Using `mod` instead of `%`:** Because `%` denotes a `rate` literal suffix (`12%`), assigning modulo to the keyword `mod` prevents lexical conflict and parser ambiguity. (2) **Non-associative relational operators:** Disallowing chained expressions like `1 < 2 < 3` avoids subtle bugs (such as comparing a boolean to an integer in C) and forces explicit `and` logic (Sebesta, 2019). (3) **Placing `not` below relational operators:** Writing `not balance == 0.00` parses as `not (balance == 0.00)` rather than a type error `(not balance) == 0.00`. (4) **Exponentiation tighter than unary sign:** Following standard mathematics and Python, `-2 ^ 2` evaluates to `-(2 ^ 2)` (`-4`), and because `power` recurses into `power` (which begins with `primary`, not `unary`), signed exponents require explicit parentheses (`2 ^ (+2)` or `2 ^ (-1)`). (5) **Short-circuit logical evaluation:** In `d != 0 and 10 / d == 2`, the right operand is skipped whenever `d != 0` is `false`, guarding safely against division by zero (Nystrom, 2021). (6) **Single-step exact division:** Fisca performs decimal division via scaled integer quotient and remainder in one step (`roundTiesToEven`), preventing double-rounding anomalies (IEEE, 2019).",
+      text: "**Key Design Choices:** Several operator rules solve concrete ambiguities. Because `%` marks a `rate` literal (`12%`), modulo uses the keyword `mod` so lexing stays unambiguous. Following math and Python, `-2 ^ 2` evaluates to `-(2 ^ 2)` (`-4`), and because `power` recurses into `power` (which starts with `primary`, not `unary`), signed exponents need parentheses (`2 ^ (+2)` or `2 ^ (-1)`). Decimal division runs in a single scaled integer step with `roundTiesToEven`, avoiding double-rounding errors (IEEE, 2019).",
+    },
+    {
+      kind: "p",
+      text: "Comparison and boolean rules follow the same safety bias. Relational operators are non-associative, rejecting chains like `1 < 2 < 3` (which silently compare booleans to numbers in C) and requiring explicit `and` logic (Sebesta, 2019). Placing `not` below relational operators lets `not balance == 0.00` parse as `not (balance == 0.00)` rather than a type error `(not balance) == 0.00`. Both `and` and `or` short-circuit from left to right, so `d != 0 and 10 / d == 2` skips the division whenever `d` is zero (Nystrom, 2021).",
     },
     { kind: "p", text: "**Examples:**" },
     {
@@ -474,19 +474,19 @@ set safe_check: bool = count != 0 and total / count > 100.00;`,
     { kind: "p", text: "**Execution Behavior:**" },
     {
       kind: "p",
-      text: "Every condition expression in a `when` or `else when` clause **must** have static type `bool`; Fisca does not coerce numbers or strings into booleans. When execution reaches a conditional statement:",
+      text: "Every condition in a `when` or `else when` clause **must** have static type `bool`; Fisca never treats numbers or strings as truthy. When Fisca reaches a conditional:",
     },
     {
       kind: "numbered",
       items: [
-        "The initial `when` condition is evaluated. If it is **`true`**, its `{ ... }` block executes inside a new lexical scope, and all remaining `else when` and `otherwise` branches are skipped.",
-        "If it is **`false`**, each optional `else when` condition is evaluated sequentially from top to bottom. The **first** branch whose condition evaluates to **`true`** executes, and all subsequent branches are skipped.",
-        "If every `when` and `else when` condition evaluates to **`false`**, the optional `otherwise` block executes (if present). If `otherwise` is omitted, control proceeds directly to the statement following the conditional construct.",
+        "Fisca evaluates the first `when` condition. If it is **`true`**, the `{ ... }` block runs in a new lexical scope and skips all remaining `else when` and `otherwise` branches.",
+        "If it is **`false`**, Fisca checks each `else when` condition in order from top to bottom. The **first** branch whose condition is **`true`** runs, and the rest are skipped.",
+        "If every `when` and `else when` condition is **`false`**, Fisca runs the optional `otherwise` block. If `otherwise` is absent, execution continues straight to the next statement.",
       ],
     },
     {
       kind: "p",
-      text: "**Why no parentheses or braceless blocks?** Because `{` cannot appear inside any Fisca expression, omitting parentheses around `<condition>` keeps `when` strictly LL(1) while improving visual clarity. Simultaneously, requiring `{ ... }` around every branch completely eliminates the classic **dangling-else ambiguity** present in C and Java (Aho et al., 2007; Sebesta, 2019). Using `otherwise` (rather than bare `else {`) cleanly distinguishes the default fallback from an `else when` continuation.",
+      text: "**Why no parentheses or braceless blocks?** Because `{` cannot appear in any Fisca expression, dropping parentheses around `<condition>` keeps `when` strictly LL(1) and easier to scan. At the same time, requiring `{ ... }` on every branch removes the classic **dangling-else ambiguity** found in C and Java (Aho et al., 2007; Sebesta, 2019). Using `otherwise` instead of bare `else {` separates the default branch cleanly from `else when`.",
     },
     { kind: "p", text: "**Sample Code:**" },
     {
@@ -575,7 +575,7 @@ set safe_check: bool = count != 0 and total / count > 100.00;`,
     { kind: "h2", text: "3.6 Iterative Statements" },
     {
       kind: "p",
-      text: "Fisca provides **two structurally distinct iteration constructs** tailored to the two fundamental patterns of financial repetition: **fixed-period schedules** (`cycle`) and **condition-driven convergence** (`until ... cap ...`). Both are pre-test, single-entry/single-exit loops grouped under `iteration_stmt` (Scott & Aldrich, 2025; Sebesta, 2019):",
+      text: "Fisca includes **two distinct iteration constructs** built around the two common loops in finance: **fixed-period schedules** (`cycle`) and **condition-driven convergence** (`until ... cap ...`). Both are pre-test, single-entry/single-exit loops under `iteration_stmt` (Scott & Aldrich, 2025; Sebesta, 2019):",
     },
     {
       kind: "code",
@@ -643,10 +643,10 @@ set safe_check: bool = count != 0 and total / count > 100.00;`,
     {
       kind: "numbered",
       items: [
-        "**Initialization (Start):** All bound expressions (`from`, `to`, and optional `by`, which defaults to `1`) must have static type `int` and are evaluated **exactly once** before iteration begins. Mutating a variable referenced in `to` inside the body does not alter the remaining iterations, preventing accidental loop corruption (Sebesta, 2019). If `step == 0`, execution halts immediately with a `RuntimeError`.",
-        "**Counter scoping:** `<counter>` is automatically introduced as an **immutable** `int` scoped strictly to the `cycle` body, initialized to `<start_expr>`. Reassigning `<counter>`, reading into it, or shadowing an outer variable is rejected statically.",
-        "**Pre-test condition (Continuation):** Before each iteration, Fisca evaluates `counter <= end` when `step > 0`, or `counter >= end` when `step < 0`. If `true`, the loop body executes in a fresh iteration scope; if `false`, the loop terminates immediately (thus `cycle i from 5 to 1` with default step `1` executes zero times).",
-        "**Update and termination:** After each iteration completes, `counter` advances to `counter + step` and control returns to the pre-test check. Once `counter` passes `end`, the loop exits cleanly and `<counter>` goes out of scope. Because `step != 0`, bounds are fixed integers, and arbitrary-precision `int` cannot overflow or wrap around on `counter + step`, every `cycle` loop is guaranteed to terminate.",
+        "**Initialization (Start):** Fisca checks that `from`, `to`, and optional `by` (default `1`) all have static type `int`, then evaluates them **once** before the loop starts. Changing a variable used in `to` inside the body never alters the loop's remaining count (Sebesta, 2019). If `step == 0`, Fisca stops with a `RuntimeError`.",
+        "**Counter scoping:** The header introduces `<counter>` as an **immutable** `int` initialized to `<start_expr>` and scoped strictly to the `cycle` body. Reassigning `<counter>`, reading into it, or shadowing an outer variable fails at typecheck time.",
+        "**Pre-test condition (Continuation):** Before each pass, Fisca checks `counter <= end` when `step > 0`, or `counter >= end` when `step < 0`. When `true`, the body runs in a fresh iteration scope; when `false`, the loop stops right away (so `cycle i from 5 to 1` with default step `1` runs zero times).",
+        "**Update and termination:** After each pass, `counter` advances to `counter + step` and Fisca re-checks the condition. Once `counter` passes `end`, the loop ends cleanly and `<counter>` goes out of scope. Because `step != 0`, bounds stay fixed, and arbitrary-precision `int` cannot overflow on `counter + step`, every `cycle` loop terminates.",
       ],
     },
 
@@ -717,9 +717,9 @@ set safe_check: bool = count != 0 and total / count > 100.00;`,
     {
       kind: "numbered",
       items: [
-        "**Initialization (Start):** `<stop_condition>` must have static type `bool`, and the `cap` bound `<max_iterations>` must have static type `int`. The `<max_iterations>` expression is evaluated **exactly once** before iteration begins. If `max_iterations < 0`, Fisca raises a `RuntimeError`. An internal hidden counter `iterations` starts at `0`.",
-        "**Pre-test check (Continuation):** Before each iteration, Fisca first checks `iterations < max_iterations`. If `iterations == max_iterations`, the loop terminates cleanly without executing the body (so `cap 0` always runs zero times and never evaluates `<stop_condition>`). Otherwise, Fisca evaluates `<stop_condition>`: if it is **`false`**, the loop body executes in a fresh lexical scope; if it is **`true`**, the loop terminates immediately.",
-        "**Update and termination:** After each body execution, `iterations` increments by `1` and control returns to the pre-test check. Because `<stop_condition>` is negated compared to a `while` loop, the loop stops the moment the goal becomes `true`. Clean soft termination on cap exhaustion lets subsequent `when` statements inspect whether the goal succeeded or the safety bound was reached, without requiring exception-handling syntax in v0.1.",
+        "**Initialization (Start):** `<stop_condition>` must have type `bool`, and `<max_iterations>` must have type `int`. Fisca evaluates `<max_iterations>` **once** before the loop starts. If `max_iterations < 0`, Fisca stops with a `RuntimeError`. A hidden counter `iterations` starts at `0`.",
+        "**Pre-test check (Continuation):** Before each pass, Fisca checks `iterations < max_iterations` first. If `iterations == max_iterations`, the loop exits cleanly without running the body (so `cap 0` always runs zero times and never evaluates `<stop_condition>`). Next, Fisca evaluates `<stop_condition>`: if **`false`**, the body runs in a fresh lexical scope; if **`true`**, the loop stops immediately.",
+        "**Update and termination:** After each pass, `iterations` increases by `1` and control returns to the pre-test check. Unlike a `while` loop, `until` stops the moment its condition becomes `true`. Stopping cleanly at the cap lets later `when` blocks check whether the goal succeeded or hit the safety limit, with no exception syntax needed in v0.1.",
       ],
     },
     {

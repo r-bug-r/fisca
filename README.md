@@ -7,17 +7,17 @@
 
 **Fisca** (`.fsc`, from Latin *fiscus*, treasury) is a deterministic, statically typed, base-10 programming language for financial calculations and auditable business rules.
 
-It ships with an ISO/IEC 14977 EBNF grammar, a zero-dependency TypeScript reference interpreter and CLI, and an automated spec verifier that checks every example and fenced Fisca snippet against the formal grammar.
+This repository includes an ISO/IEC 14977 EBNF grammar, a TypeScript reference interpreter and CLI with zero runtime dependencies, and a spec verifier that checks every example and fenced Fisca snippet against the formal grammar.
 
 ## Why Fisca?
 
-General-purpose languages make it surprisingly easy to ship subtle financial bugs:
+General-purpose languages make it too easy to write subtle financial bugs:
 
-- **Binary float drift:** `0.1 + 0.2 === 0.30000000000000004`. Fisca has **no binary floats**; `money` and `rate` are exact base-10 decimals backed by `BigInt` with IEEE 754 `roundTiesToEven` (banker's rounding) and single-step exact division.
-- **Percentage-scale confusion:** `rate` uses native percentage literals (`5.25%` stores `0.0525`), so you never multiply currency by `5.25` instead of `0.0525`. Modulo uses the keyword `mod` to eliminate ambiguity with `%`.
-- **Dimensionless math:** Static type checking rejects `money * money` (squared currency) and `text + money` before execution starts, while `money / money` produces a `rate`.
-- **Accidental mutation:** Policy constants use `fix` (immutable) and running state uses `set` (mutable). Every variable requires explicit initialization, and variable shadowing is disallowed.
-- **Runaway billing loops:** Condition-driven loops use `until <condition> cap <limit> { ... }`, making a termination bound mandatory so negative-amortization loans (where interest exceeds payment) halt cleanly instead of hanging forever.
+- **Binary float drift:** `0.1 + 0.2 === 0.30000000000000004`. Fisca has **no binary floats**. Both `money` and `rate` use exact base-10 decimals backed by `BigInt`, with IEEE 754 `roundTiesToEven` (banker's rounding) and single-step exact division.
+- **Percentage-scale mix-ups:** `rate` uses native percentage literals (`5.25%` stores `0.0525`), so you never multiply currency by `5.25` instead of `0.0525`. Modulo uses the keyword `mod` so `%` stays unambiguous.
+- **Dimensionless math:** Static type checking rejects `money * money` (squared currency) and `text + money` before execution starts, while `money / money` returns a `rate`.
+- **Accidental mutation:** Policy constants use `fix` (immutable) and running state uses `set` (mutable). Every variable requires an initial value, and shadowing outer variables is disallowed.
+- **Runaway billing loops:** Condition loops require `until <condition> cap <limit> { ... }`, so negative-amortization loans (where interest exceeds payment) stop cleanly instead of hanging forever.
 
 ## Quick Example
 
@@ -118,7 +118,7 @@ docs/academic/   UST CICS CS 26111 documentation (Markdown, DOCX, PDF)
 
 ## Origin & Roadmap
 
-Fisca v0.1 originated as a final language-design project for **CS 26111 (Programming Languages)** at the University of Santo Tomas (CICS), designed from the ground up to grow into a lightweight, embeddable open-source financial rules engine. See [`ROADMAP.md`](./ROADMAP.md) for planned v0.2+ features (user-defined `rule` functions, ISO 4217 currency tags, `on cap` handlers, records, LSP/VS Code support, and a Rust/WASM core).
+Fisca v0.1 started as a final language-design project for **CS 26111 (Programming Languages)** at the University of Santo Tomas (CICS), built to grow into a lightweight, embeddable open-source financial rules engine. See [`ROADMAP.md`](./ROADMAP.md) for planned v0.2+ features (user-defined `rule` functions, ISO 4217 currency tags, `on cap` handlers, records, LSP/VS Code support, and a Rust/WASM core).
 
 ## Contributing & License
 
