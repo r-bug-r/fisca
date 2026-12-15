@@ -181,7 +181,7 @@ fisca/
   - **Century Gothic**, **11 pt** body text, **1.5 line spacing**, **1-inch margins** on all sides (US Letter), Consolas 9.5 pt for shaded EBNF/code blocks, running header & `Page X of Y` footer (suppressed on Cover Page via `differentFirstPageHeaderFooter`).
   - Exact 8 sections + Cover Page (with clean template placeholders `[Complete Name]`, `[Course/Section]`, `[Group Number]`, `[Instructor's Name]`).
   - Pull `spec/fisca.ebnf`, `examples/loan_payoff.fsc`, and live interpreter outputs directly from disk.
-  - Use all 14 verified APA 7th Edition references (Aho et al., 2007; Böhm & Jacopini, 1966; Cowlishaw, 2003; Fowler & Parsons, 2010; Gosling et al., 2023; IEEE, 2019; ISO/IEC, 1996; Mernik et al., 2005; Nystrom, 2021; Oracle, 2023; Pierce, 2002; Scott & Aldrich, 2025; Sebesta, 2019; Wirth, 1977), every single one cited in-text.
+  - Use all 14 verified APA 7th Edition references (Aho et al., 2007; Böhm & Jacopini, 1966; Cowlishaw, 2003; Fowler, 2011; Gosling et al., 2023; IEEE, 2019; ISO/IEC, 1996; Mernik et al., 2005; Nystrom, 2021; Oracle, 2023; Pierce, 2002; Scott & Aldrich, 2025; Sebesta, 2019; Wirth, 1977), every single one cited in-text.
   - Natural, concise academic prose with zero em dashes.
 - Write `scripts/export-pdf.ps1` using Microsoft Word COM (`WINWORD.EXE`) to export `CS26111_Fisca_Documentation.pdf`, then write an OOXML property audit script confirming `Century Gothic`, `11pt`, `1.5` line spacing, `1440` twip margins, zero broken XML, and zero `ShadingType.SOLID`.
 - **Gate:** DOCX builds, OOXML audit passes, Word exports PDF cleanly, and `npm run verify:spec` passes against the generated docs.

@@ -1,90 +1,130 @@
-"""Verify OOXML formatting compliance for CS26111_Fisca_Documentation.docx."""
+"""Verify comprehensive OOXML formatting compliance for CS26111_Fisca_Documentation.docx."""
 from __future__ import annotations
 
+import re
 import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+NS = {"w": W}
+EXPECTED_WIDTH = "9360"
+ALLOWED_FONTS = {"Century Gothic", "Consolas"}
+
+
+def fail(msg: str) -> int:
+    print(f"FAIL: {msg}")
+    return 1
 
 
 def main() -> int:
-    docx_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("docs/academic/CS26111_Fisca_Documentation.docx")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    strict_placeholders = "--strict-placeholders" in sys.argv[1:]
+    docx_path = Path(args[0]) if args else Path("docs/academic/CS26111_Fisca_Documentation.docx")
     if not docx_path.exists():
-        print(f"FAIL: Missing {docx_path}")
-        return 1
+        return fail(f"Missing {docx_path}")
 
     with zipfile.ZipFile(docx_path, "r") as zf:
         names = set(zf.namelist())
-        for req in ("word/document.xml", "word/styles.xml", "[Content_Types].xml"):
+        for req in ("word/document.xml", "word/styles.xml", "word/settings.xml", "word/numbering.xml", "[Content_Types].xml"):
             if req not in names:
-                print(f"FAIL: Missing archive entry {req}")
-                return 1
-        doc_xml = zf.read("word/document.xml")
-        styles_xml = zf.read("word/styles.xml")
+                return fail(f"Missing archive entry {req}")
+        doc_root = ET.fromstring(zf.read("word/document.xml"))
+        styles_root = ET.fromstring(zf.read("word/styles.xml"))
+        settings_root = ET.fromstring(zf.read("word/settings.xml"))
+        numbering_root = ET.fromstring(zf.read("word/numbering.xml"))
+        hf_roots = {
+            n: ET.fromstring(zf.read(n))
+            for n in sorted(names)
+            if re.match(r"^word/(header|footer)\d+\.xml$", n)
+        }
 
-    doc_root = ET.fromstring(doc_xml)
-    styles_root = ET.fromstring(styles_xml)
+    all_roots = {
+        "word/document.xml": doc_root,
+        "word/styles.xml": styles_root,
+        "word/numbering.xml": numbering_root,
+        **hf_roots,
+    }
 
-    # 1. Check no solid shading (causes black backgrounds in Word)
-    solid_count = sum(1 for el in doc_root.findall(".//w:shd", NS) if el.attrib.get(f"{{{NS['w']}}}val") == "solid")
-    if solid_count:
-        print(f"FAIL: Found {solid_count} w:shd elements with val='solid'")
-        return 1
+    # 1. No solid shading in any XML part (causes black backgrounds in Word)
+    for part, root in all_roots.items():
+        solid = sum(1 for el in root.findall(".//w:shd", NS) if el.attrib.get(f"{{{W}}}val") == "solid")
+        if solid:
+            return fail(f"Found {solid} w:shd elements with val='solid' in {part}")
 
-    # 2. Check margins = 1440 twips (1 inch) on all sides
+    # 2. Page setup: US Letter portrait, 1-inch margins, titlePage enabled, updateFields enabled
+    pg_sz = doc_root.find(".//w:pgSz", NS)
+    if pg_sz is None or pg_sz.attrib.get(f"{{{W}}}w") != "12240" or pg_sz.attrib.get(f"{{{W}}}h") != "15840":
+        return fail(f"Expected US Letter (12240x15840), got {pg_sz.attrib if pg_sz is not None else None}")
+    if pg_sz.attrib.get(f"{{{W}}}orient", "portrait") != "portrait":
+        return fail("Expected portrait page orientation")
+
     pg_mars = doc_root.findall(".//w:pgMar", NS)
     if not pg_mars:
-        print("FAIL: Missing w:pgMar")
-        return 1
+        return fail("Missing w:pgMar")
     for mar in pg_mars:
         for side in ("top", "right", "bottom", "left"):
-            val = mar.attrib.get(f"{{{NS['w']}}}{side}")
-            if val != "1440":
-                print(f"FAIL: Margin {side} is {val}, expected 1440 (1 inch)")
-                return 1
+            if mar.attrib.get(f"{{{W}}}{side}") != "1440":
+                return fail(f"Margin {side} is {mar.attrib.get(f'{{{W}}}{side}')}, expected 1440 (1 inch)")
 
-    # 3. Check default font is Century Gothic, size 22 (11pt)
+    if doc_root.find(".//w:sectPr/w:titlePg", NS) is None:
+        return fail("Missing w:titlePg (cover page header/footer suppression)")
+    upd = settings_root.find("w:updateFields", NS)
+    if upd is None or upd.attrib.get(f"{{{W}}}val") not in ("true", "1", None):
+        return fail("Missing <w:updateFields w:val='true'/> in word/settings.xml")
+
+    # 3. Default font Century Gothic 11pt (22 half-points) and 1.5x line spacing (360 auto)
     rpr_default = styles_root.find(".//w:docDefaults/w:rPrDefault/w:rPr", NS)
     if rpr_default is None:
-        print("FAIL: Missing docDefaults rPrDefault")
-        return 1
+        return fail("Missing docDefaults rPrDefault")
     rfonts = rpr_default.find("w:rFonts", NS)
     sz = rpr_default.find("w:sz", NS)
-    ascii_font = rfonts.attrib.get(f"{{{NS['w']}}}ascii") if rfonts is not None else None
-    sz_val = sz.attrib.get(f"{{{NS['w']}}}val") if sz is not None else None
-    if ascii_font != "Century Gothic":
-        print(f"FAIL: Default font is '{ascii_font}', expected 'Century Gothic'")
-        return 1
-    if sz_val != "22":
-        print(f"FAIL: Default font size is '{sz_val}', expected '22' (11pt)")
-        return 1
+    if (rfonts.attrib.get(f"{{{W}}}ascii") if rfonts is not None else None) != "Century Gothic":
+        return fail("Default font is not Century Gothic")
+    if (sz.attrib.get(f"{{{W}}}val") if sz is not None else None) != "22":
+        return fail("Default font size is not 22 (11 pt)")
 
-    # 4. Check all explicit fonts are only Century Gothic or Consolas
-    allowed_fonts = {"Century Gothic", "Consolas"}
+    spacing = styles_root.find(".//w:docDefaults/w:pPrDefault/w:pPr/w:spacing", NS)
+    if spacing is None or spacing.attrib.get(f"{{{W}}}line") != "360" or spacing.attrib.get(f"{{{W}}}lineRule", "auto") != "auto":
+        return fail(f"Default line spacing must be 360/auto, got {spacing.attrib if spacing is not None else None}")
+
+    # 4. All fonts across document, styles, numbering, headers, and footers (ascii, hAnsi, cs, eastAsia)
     found_fonts: set[str] = set()
-    for root in (doc_root, styles_root):
+    for part, root in all_roots.items():
         for rf in root.findall(".//w:rFonts", NS):
-            for attr in ("ascii", "hAnsi"):
-                f = rf.attrib.get(f"{{{NS['w']}}}{attr}")
-                if f:
-                    found_fonts.add(f)
-    unexpected = found_fonts - allowed_fonts
+            for attr in ("ascii", "hAnsi", "cs", "eastAsia", "asciiTheme", "hAnsiTheme"):
+                val = rf.attrib.get(f"{{{W}}}{attr}")
+                if val:
+                    found_fonts.add(val)
+    unexpected = found_fonts - ALLOWED_FONTS
     if unexpected:
-        print(f"FAIL: Unexpected fonts found: {sorted(unexpected)}")
-        return 1
+        return fail(f"Unexpected fonts found: {sorted(unexpected)}")
 
-    # 5. Check default line spacing = 360 (1.5x)
-    ppr_default = styles_root.find(".//w:docDefaults/w:pPrDefault/w:pPr/w:spacing", NS)
-    line_val = ppr_default.attrib.get(f"{{{NS['w']}}}line") if ppr_default is not None else None
-    if line_val != "360":
-        print(f"FAIL: Default line spacing is '{line_val}', expected '360' (1.5)")
-        return 1
+    # 5. All tables use fixed layout and exact 9360 DXA total width
+    tables = doc_root.findall(".//w:tbl", NS)
+    for idx, tbl in enumerate(tables):
+        layout = tbl.find("w:tblPr/w:tblLayout", NS)
+        if layout is None or layout.attrib.get(f"{{{W}}}type") != "fixed":
+            return fail(f"Table T{idx:02d} missing w:tblLayout w:type='fixed'")
+        tbl_w = tbl.find("w:tblPr/w:tblW", NS)
+        if tbl_w is None or tbl_w.attrib.get(f"{{{W}}}w") != EXPECTED_WIDTH:
+            return fail(f"Table T{idx:02d} width is {tbl_w.attrib if tbl_w is not None else None}, expected {EXPECTED_WIDTH}")
+        grid_sum = sum(int(c.attrib.get(f"{{{W}}}w", "0")) for c in tbl.findall("w:tblGrid/w:gridCol", NS))
+        if grid_sum != int(EXPECTED_WIDTH):
+            return fail(f"Table T{idx:02d} tblGrid sum is {grid_sum}, expected {EXPECTED_WIDTH}")
+        for r_idx, tr in enumerate(tbl.findall("w:tr", NS)):
+            tc_sum = sum(int(c.attrib.get(f"{{{W}}}w", "0")) for c in tr.findall("w:tc/w:tcPr/w:tcW", NS))
+            if tc_sum != int(EXPECTED_WIDTH):
+                return fail(f"Table T{idx:02d} row {r_idx} tcW sum is {tc_sum}, expected {EXPECTED_WIDTH}")
 
-    # 6. Check all 8 required Roman-numeral headings exist
-    full_text = "".join(doc_root.itertext())
-    required_headings = [
+    # 6. Check all 8 required Heading1 sections via style AND PAGE/NUMPAGES fields in footers
+    h1_texts = []
+    for p in doc_root.findall(".//w:p", NS):
+        pstyle = p.find("w:pPr/w:pStyle", NS)
+        if pstyle is not None and pstyle.attrib.get(f"{{{W}}}val") == "Heading1":
+            h1_texts.append("".join(p.itertext()).strip())
+    required_h1 = [
         "I. INTRODUCTION",
         "II. PROGRAMMING PARADIGM AND DESIGN RATIONALE",
         "III. LANGUAGE DESIGN AND SPECIFICATIONS",
@@ -94,33 +134,47 @@ def main() -> int:
         "VII. REFERENCES",
         "VIII. GROUP CONTRIBUTION",
     ]
-    for h in required_headings:
-        if h not in full_text:
-            print(f"FAIL: Missing heading '{h}'")
-            return 1
+    if h1_texts != required_h1:
+        return fail(f"Heading1 mismatch: got {h1_texts}")
 
-    # 7. Check zero em dashes and zero leaked Markdown backticks
+    footer_instr = " ".join("".join(el.itertext()) for r in hf_roots.values() for el in r.findall(".//w:instrText", NS))
+    if "PAGE" not in footer_instr or "NUMPAGES" not in footer_instr:
+        return fail("Missing PAGE or NUMPAGES field in headers/footers")
+
+    # 7. Check raw whitespace (\n, \r, \t) inside w:t across document, headers, and footers
+    for part, root in {"word/document.xml": doc_root, **hf_roots}.items():
+        for t in root.findall(".//w:t", NS):
+            if t.text and any(ch in t.text for ch in ("\n", "\r", "\t")):
+                return fail(f"Raw whitespace (\\n/\\r/\\t) found inside w:t in {part}: {t.text!r}")
+
+    # 8. Check zero em dashes, zero backticks, zero '**', and zero stray '*' in non-Consolas runs
+    full_text = "".join(doc_root.itertext())
     if "\u2014" in full_text:
-        print("FAIL: Found em dash (—) inside DOCX text")
-        return 1
+        return fail("Found em dash (U+2014) inside DOCX text")
     if "`" in full_text:
-        count = full_text.count("`")
-        print(f"FAIL: Found {count} literal backtick character(s) inside DOCX text")
-        return 1
+        return fail(f"Found {full_text.count('`')} literal backtick(s) inside DOCX text")
     if "**" in full_text:
-        print(f"FAIL: Found {full_text.count('**')} leaked '**' markdown token(s) inside DOCX text")
-        return 1
+        return fail(f"Found {full_text.count('**')} leaked '**' token(s) inside DOCX text")
+    for r in doc_root.findall(".//w:r", NS):
+        rf = r.find("w:rPr/w:rFonts", NS)
+        is_code = rf is not None and rf.attrib.get(f"{{{W}}}ascii") == "Consolas"
+        if not is_code:
+            txt = "".join(t.text or "" for t in r.findall("w:t", NS))
+            if "*" in txt:
+                return fail(f"Stray '*' in non-code run: {txt!r}")
 
-    # 8. Check zero literal '\n' inside w:t elements
-    bad_wt = sum(1 for t in doc_root.findall(".//w:t", NS) if t.text and "\n" in t.text)
-    if bad_wt:
-        print(f"FAIL: Found {bad_wt} w:t nodes containing raw newline characters")
-        return 1
+    # 9. Report unfilled template placeholders
+    placeholders = re.findall(r"\[(?:Course/Section|Group Number|Complete Name|Instructor's Name)\]", full_text)
+    if strict_placeholders and placeholders:
+        return fail(f"Found {len(placeholders)} unfilled template placeholder(s): {sorted(set(placeholders))}")
 
     print(
-        f"[ok] DOCX audit passed: Century Gothic 11pt, 1.5 spacing, 1-inch margins, "
-        f"fonts={sorted(found_fonts)}, {len(required_headings)}/8 headings, 0 solid shading, 0 em dashes"
+        f"[ok] DOCX audit passed: US Letter portrait, Century Gothic 11pt, 1.5/auto spacing, 1-in margins, "
+        f"{len(tables)} fixed tables (9360 DXA), fonts={sorted(found_fonts)}, 8/8 Heading1, "
+        f"PAGE/NUMPAGES present, 0 solid shading, 0 raw \\n/\\r/\\t, 0 em dashes, 0 backticks, 0 stray '*'"
     )
+    if placeholders:
+        print(f"[info] {len(placeholders)} intentional template placeholder(s) remaining (fill before submission)")
     return 0
 
 

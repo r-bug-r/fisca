@@ -23,7 +23,7 @@ Thank you for helping improve Fisca. The repository uses `spec/fisca.ebnf` as th
 3. Write or update tests under `tests/` covering both valid cases and expected errors.
 4. Keep `dependencies` in `package.json` empty (zero runtime dependencies).
 5. Run `npm run check` and ensure all checks pass before opening a pull request.
-6. If editing academic documentation sources under `scripts/doc-content-*.ts`, regenerate files via `npm run docs:build` and re-run `python scripts/audit-docx.py`.
+6. If editing academic documentation sources under `scripts/doc-content-*.ts`, regenerate files via `npm run docs:build`, audit with `python3 scripts/audit-docx.py` (or `python` on Windows), and re-export the PDF via `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/export-pdf.ps1`.
 
 ## Design Principles
 

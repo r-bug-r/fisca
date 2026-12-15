@@ -7,7 +7,7 @@
 
 **Fisca** (`.fsc`, from Latin *fiscus*, treasury) is a deterministic, statically typed, base-10 programming language for financial calculations and auditable business rules.
 
-It ships with an ISO/IEC 14977 EBNF grammar, a zero-dependency TypeScript reference interpreter and CLI, and an automated spec verifier that proves every example and fenced documentation snippet matches the formal grammar.
+It ships with an ISO/IEC 14977 EBNF grammar, a zero-dependency TypeScript reference interpreter and CLI, and an automated spec verifier that checks every example and fenced Fisca snippet against the formal grammar.
 
 ## Why Fisca?
 
@@ -70,7 +70,7 @@ fisca run <file.fsc> [--input <file>] [--prompts]   Execute a Fisca folio
 fisca check <file.fsc>                              Lex, parse, and typecheck without running
 fisca ast <file.fsc>                                Print validated AST as JSON
 fisca tokens <file.fsc>                             Print token stream as JSON
-fisca eval <code>                                   Execute inline Fisca source
+fisca eval <code> [--input <file>] [--prompts]      Execute inline Fisca source
 fisca --version                                     Print version
 fisca --help                                        Show this help message
 ```
@@ -88,8 +88,8 @@ console.log(result.stdout);
 
 ## Language At a Glance
 
-- **Paradigm:** External DSL with a structured imperative core (token-level LL(1), 42 EBNF rules, 26 active lowercase reserved keywords).
-- **Primitive Types:** `money` (2-decimal exact), `rate` (up to 8-decimal exact ratio), `int` (arbitrary-precision signed integer), `bool` (`true` / `false`), `text` (UTF-8 string).
+- **Paradigm:** External DSL with a structured imperative core (25 token-level LL(1) syntactic rules and 17 lexical rules, 42 total; 26 active lowercase reserved keywords).
+- **Primitive Types:** `money` (2-decimal exact), `rate` (up to 8-decimal exact ratio), `int` (arbitrary-precision signed integer), `bool` (`true` / `false`), `text` (Unicode string).
 - **Conditionals:** `when <bool> { ... } else when <bool> { ... } otherwise { ... }` (mandatory braces eliminate dangling-else ambiguity).
 - **Iteration:** `cycle i from 1 to 12 [by 3] { ... }` (definite, immutable counter) and `until <bool> cap <int> { ... }` (indefinite, bounded termination).
 - **Full Spec:** See [`spec/fisca.ebnf`](./spec/fisca.ebnf) and [`spec/language-reference.md`](./spec/language-reference.md).

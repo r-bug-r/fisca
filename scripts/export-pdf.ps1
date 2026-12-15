@@ -5,7 +5,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $absDocx = (Resolve-Path $DocxPath).Path
-$absPdf = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $PdfPath))
+$absPdf = if ([System.IO.Path]::IsPathRooted($PdfPath)) {
+    $PdfPath
+} else {
+    [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $PdfPath))
+}
 $pdfDir = [System.IO.Path]::GetDirectoryName($absPdf)
 if (-not (Test-Path $pdfDir)) {
     New-Item -ItemType Directory -Force -Path $pdfDir | Out-Null
@@ -18,14 +22,19 @@ try {
     $word.Visible = $false
     $word.DisplayAlerts = 0
     $doc = $word.Documents.Open($absDocx, $false, $true)
+    $doc.Repaginate()
     $doc.Fields.Update() | Out-Null
     foreach ($sec in $doc.Sections) {
-        $sec.Headers.Item(1).Range.Fields.Update() | Out-Null
-        $sec.Footers.Item(1).Range.Fields.Update() | Out-Null
+        foreach ($idx in 1..3) {
+            $hdr = $sec.Headers.Item($idx)
+            if ($hdr.Exists) { $hdr.Range.Fields.Update() | Out-Null }
+            $ftr = $sec.Footers.Item($idx)
+            if ($ftr.Exists) { $ftr.Range.Fields.Update() | Out-Null }
+        }
     }
     $doc.Repaginate()
     $pageCount = $doc.ComputeStatistics(2) # wdStatisticPages
-    # 17 = wdFormatPDF
+    # 17 = wdFormatPDF; CreateBookmarks = 1 (wdExportCreateHeadingBookmarks)
     $doc.ExportAsFixedFormat($absPdf, 17, $false, 0, 0, 1, 1, 0, $true, $true, 1, $true, $true, $false)
     Write-Host "[ok] Exported $absPdf ($pageCount pages)"
 } finally {

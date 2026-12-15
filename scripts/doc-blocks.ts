@@ -13,6 +13,7 @@ import {
   PageNumber,
   Paragraph,
   ShadingType,
+  Tab,
   TabStopType,
   Table,
   TableCell,
@@ -30,7 +31,6 @@ export const COLORS = {
   muted: "4B5563",
   headerBg: "1F2937",
   gold: "A16207",
-  goldLight: "FEF3C7",
   codeBg: "F6F7F9",
   zebra: "F9FAFB",
   border: "D1D5DB",
@@ -38,7 +38,17 @@ export const COLORS = {
   calloutBg: "FFFBEB",
 } as const;
 
-export const USABLE_WIDTH = 9360; // US Letter (8.5in) minus 1in left & right margins
+export const USABLE_WIDTH = 9360; // US Letter (8.5 in) minus 1 in left & right margins
+
+const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: COLORS.white } as const;
+const NO_TABLE_BORDERS = {
+  top: NO_BORDER,
+  bottom: NO_BORDER,
+  left: NO_BORDER,
+  right: NO_BORDER,
+  insideHorizontal: NO_BORDER,
+  insideVertical: NO_BORDER,
+} as const;
 
 export type DocBlock =
   | { kind: "h1"; text: string; pageBreak?: boolean }
@@ -48,96 +58,194 @@ export type DocBlock =
   | { kind: "bullets"; items: readonly string[] }
   | { kind: "numbered"; items: readonly string[] }
   | { kind: "code"; lang: string; title?: string; code: string; allowSplit?: boolean }
-  | { kind: "table"; headers: readonly string[]; rows: readonly (readonly string[])[]; widths?: readonly number[]; caption?: string; fontSizePt?: number }
+  | {
+      kind: "table";
+      headers: readonly string[];
+      rows: readonly (readonly string[])[];
+      widths?: readonly number[];
+      caption?: string;
+      fontSizePt?: number;
+      alignments?: readonly ("left" | "center" | "right")[];
+      allowBreak?: boolean;
+    }
   | { kind: "callout"; title: string; text: string }
   | { kind: "ref"; text: string }
   | { kind: "pageBreak" };
 
+export interface InlineRunOptions {
+  size?: number;
+  color?: string;
+  font?: string;
+  bold?: boolean;
+  italics?: boolean;
+  codeColor?: string;
+  codeBg?: string | null;
+}
+
+function findClosingDelimiter(text: string, from: number, delim: "**" | "*"): number {
+  let i = from;
+  while (i < text.length) {
+    if (text[i] === "`") {
+      const endTick = text.indexOf("`", i + 1);
+      if (endTick === -1) return -1;
+      i = endTick + 1;
+      continue;
+    }
+    if (delim === "**") {
+      if (text.startsWith("**", i) && i > from) return i;
+    } else if (text[i] === "*" && !text.startsWith("**", i) && text[i - 1] !== "*" && i > from) {
+      return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+function scanUrl(text: string, start: number): number {
+  let end = start;
+  let openParens = 0;
+  while (end < text.length && !/\s/.test(text[end]!)) {
+    const ch = text[end]!;
+    if (ch === "(") openParens += 1;
+    else if (ch === ")") {
+      if (openParens === 0) break;
+      openParens -= 1;
+    }
+    end += 1;
+  }
+  while (end > start && ".,;:]".includes(text[end - 1]!)) {
+    end -= 1;
+  }
+  return end;
+}
+
 /**
- * Parses lightweight inline markup recursively: **bold**, *italic*, `code`, and bare https:// URLs.
+ * Recursive inline markup parser supporting `code`, **bold**, *italic*, and URLs.
+ * Skips over backtick spans when matching emphasis delimiters, so **`a * b`** and
+ * **bold with *italic* inside** render cleanly without stray asterisks or backticks.
  */
-export function parseInlineRuns(
-  text: string,
-  baseOpts: {
-    size?: number;
-    color?: string;
-    font?: string;
-    bold?: boolean;
-    italics?: boolean;
-    codeColor?: string;
-    codeBg?: string | null;
-  } = {},
-): (TextRun | ExternalHyperlink)[] {
+export function parseInlineRuns(text: string, baseOpts: InlineRunOptions = {}): (TextRun | ExternalHyperlink)[] {
   const font = baseOpts.font ?? "Century Gothic";
   const size = baseOpts.size ?? 22;
   const color = baseOpts.color ?? COLORS.ink;
   const codeColor = baseOpts.codeColor ?? "0F172A";
   const codeBg = baseOpts.codeBg === undefined ? "EEF2F6" : baseOpts.codeBg;
   const runs: (TextRun | ExternalHyperlink)[] = [];
-  const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+[^\s.,;)])/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+  let buf = "";
 
-  while ((match = tokenRe.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      runs.push(
-        new TextRun({
-          text: text.slice(lastIndex, match.index),
-          font,
-          size,
-          color,
-          bold: baseOpts.bold,
-          italics: baseOpts.italics,
-        }),
-      );
+  const flush = (): void => {
+    if (buf.length > 0) {
+      runs.push(new TextRun({ text: buf, font, size, color, bold: baseOpts.bold, italics: baseOpts.italics }));
+      buf = "";
     }
-    const tok = match[0];
-    if (tok.startsWith("**") && tok.endsWith("**")) {
-      runs.push(...parseInlineRuns(tok.slice(2, -2), { ...baseOpts, bold: true }));
-    } else if (tok.startsWith("*") && tok.endsWith("*")) {
-      runs.push(...parseInlineRuns(tok.slice(1, -1), { ...baseOpts, italics: true }));
-    } else if (tok.startsWith("`") && tok.endsWith("`")) {
-      runs.push(
-        new TextRun({
-          text: tok.slice(1, -1),
-          font: "Consolas",
-          size: Math.max(16, size - 2),
-          color: codeColor,
-          bold: baseOpts.bold,
-          italics: baseOpts.italics,
-          ...(codeBg ? { shading: { fill: codeBg, type: ShadingType.CLEAR } } : {}),
-        }),
-      );
-    } else {
-      runs.push(
-        new ExternalHyperlink({
-          link: tok,
-          children: [new TextRun({ text: tok, font, size, color: "1D4ED8", underline: {} })],
-        }),
-      );
+  };
+
+  let i = 0;
+  while (i < text.length) {
+    // 1. Inline code span
+    if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1);
+      if (end > i + 1) {
+        flush();
+        runs.push(
+          new TextRun({
+            text: text.slice(i + 1, end),
+            font: "Consolas",
+            size: Math.max(16, size - 2),
+            color: codeColor,
+            bold: baseOpts.bold,
+            italics: baseOpts.italics,
+            ...(codeBg ? { shading: { fill: codeBg, type: ShadingType.CLEAR } } : {}),
+          }),
+        );
+        i = end + 1;
+        continue;
+      }
     }
-    lastIndex = match.index + tok.length;
+
+    // 2. Bold span (**...**)
+    if (text.startsWith("**", i)) {
+      const end = findClosingDelimiter(text, i + 2, "**");
+      if (end !== -1) {
+        flush();
+        runs.push(...parseInlineRuns(text.slice(i + 2, end), { ...baseOpts, bold: true }));
+        i = end + 2;
+        continue;
+      }
+    }
+
+    // 3. Italic span (*...*)
+    if (text[i] === "*" && !text.startsWith("**", i)) {
+      const end = findClosingDelimiter(text, i + 1, "*");
+      if (end !== -1) {
+        flush();
+        runs.push(...parseInlineRuns(text.slice(i + 1, end), { ...baseOpts, italics: true }));
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // 3b. Inline superscript (<sup>...</sup>) using native Century Gothic superscript
+    if (text.startsWith("<sup>", i)) {
+      const end = text.indexOf("</sup>", i + 5);
+      if (end > i + 5) {
+        flush();
+        runs.push(
+          new TextRun({
+            text: text.slice(i + 5, end),
+            font,
+            size,
+            color,
+            bold: baseOpts.bold,
+            italics: baseOpts.italics,
+            superScript: true,
+          }),
+        );
+        i = end + 6;
+        continue;
+      }
+    }
+
+    // 4. Bare http(s) URL (insert ZWSP after '/' in display text for clean APA 7th line breaks)
+    if (text.startsWith("https://", i) || text.startsWith("http://", i)) {
+      const end = scanUrl(text, i);
+      if (end > i + 8) {
+        flush();
+        const url = text.slice(i, end);
+        const display = url.replace("://", "::__").replace(/\//g, "/\u200B").replace("::__", "://");
+        runs.push(
+          new ExternalHyperlink({
+            link: url,
+            children: [
+              new TextRun({
+                text: display,
+                font,
+                size,
+                color: "1D4ED8",
+                bold: baseOpts.bold,
+                italics: baseOpts.italics,
+                underline: {},
+              }),
+            ],
+          }),
+        );
+        i = end;
+        continue;
+      }
+    }
+
+    buf += text[i]!;
+    i += 1;
   }
 
-  if (lastIndex < text.length) {
-    runs.push(
-      new TextRun({
-        text: text.slice(lastIndex),
-        font,
-        size,
-        color,
-        bold: baseOpts.bold,
-        italics: baseOpts.italics,
-      }),
-    );
-  }
+  flush();
   return runs.length > 0 ? runs : [new TextRun({ text: "", font, size, color })];
 }
 
 function spacer(twips = 80): Paragraph {
   return new Paragraph({
     spacing: { before: 0, after: 0, line: twips, lineRule: LineRuleType.EXACT },
-    children: [new TextRun({ text: "", size: 2 })],
+    children: [new TextRun({ text: "", font: "Century Gothic", size: 2 })],
   });
 }
 
@@ -147,7 +255,7 @@ function makeCodeBox(code: string, title?: string, allowSplit = false): FileChil
     out.push(
       new Paragraph({
         keepNext: true,
-        spacing: { before: 120, after: 40, line: 276, lineRule: LineRuleType.AUTO },
+        spacing: { before: 110, after: 40, line: 276, lineRule: LineRuleType.AUTO },
         children: parseInlineRuns(title, { font: "Century Gothic", size: 19, bold: true, color: COLORS.muted, codeColor: COLORS.headerBg }),
       }),
     );
@@ -163,7 +271,7 @@ function makeCodeBox(code: string, title?: string, allowSplit = false): FileChil
           new TextRun({
             text: line.length === 0 ? " " : line,
             font: "Consolas",
-            size: 16, // 8pt fits ~102 chars cleanly within 9060 DXA without wrapping
+            size: 17, // 8.5 pt fits ~96 chars cleanly within 9060 DXA
             color: "0F172A",
           }),
         ],
@@ -173,9 +281,10 @@ function makeCodeBox(code: string, title?: string, allowSplit = false): FileChil
   out.push(
     new Table({
       layout: TableLayoutType.FIXED,
+      borders: NO_TABLE_BORDERS,
       columnWidths: [USABLE_WIDTH],
       width: { size: USABLE_WIDTH, type: WidthType.DXA },
-      margins: { top: 90, bottom: 90, left: 160, right: 140 },
+      margins: { top: 85, bottom: 85, left: 160, right: 140 },
       rows: [
         new TableRow({
           cantSplit: !allowSplit && lines.length <= 28,
@@ -191,7 +300,7 @@ function makeCodeBox(code: string, title?: string, allowSplit = false): FileChil
       ],
     }),
   );
-  out.push(spacer(90));
+  out.push(spacer(85));
   return out;
 }
 
@@ -201,6 +310,7 @@ function makeCallout(title: string, text: string): FileChild[] {
   return [
     new Table({
       layout: TableLayoutType.FIXED,
+      borders: NO_TABLE_BORDERS,
       columnWidths: [USABLE_WIDTH],
       width: { size: USABLE_WIDTH, type: WidthType.DXA },
       margins: { top: 100, bottom: 100, left: 180, right: 160 },
@@ -215,11 +325,11 @@ function makeCallout(title: string, text: string): FileChild[] {
               children: [
                 new Paragraph({
                   spacing: { before: 0, after: 40, line: 320, lineRule: LineRuleType.AUTO },
-                  children: parseInlineRuns(title, { font: "Century Gothic", size: 21, bold: true, color: COLORS.gold, codeColor: COLORS.headerBg }),
+                  children: parseInlineRuns(title, { font: "Century Gothic", size: 22, bold: true, color: COLORS.gold, codeColor: COLORS.headerBg }),
                 }),
                 new Paragraph({
-                  spacing: { before: 0, after: 0, line: 340, lineRule: LineRuleType.AUTO },
-                  children: parseInlineRuns(text, { size: 20, color: COLORS.ink }),
+                  spacing: { before: 0, after: 0, line: 360, lineRule: LineRuleType.AUTO },
+                  children: parseInlineRuns(text, { size: 22, color: COLORS.ink }),
                 }),
               ],
             }),
@@ -227,8 +337,14 @@ function makeCallout(title: string, text: string): FileChild[] {
         }),
       ],
     }),
-    spacer(90),
+    spacer(85),
   ];
+}
+
+function toAlignment(a?: "left" | "center" | "right"): (typeof AlignmentType)[keyof typeof AlignmentType] {
+  if (a === "center") return AlignmentType.CENTER;
+  if (a === "right") return AlignmentType.RIGHT;
+  return AlignmentType.LEFT;
 }
 
 function makeTable(
@@ -237,13 +353,15 @@ function makeTable(
   widths?: readonly number[],
   caption?: string,
   fontSizePt = 10,
+  alignments?: readonly ("left" | "center" | "right")[],
+  allowBreak = false,
 ): FileChild[] {
   const out: FileChild[] = [];
   if (caption) {
     out.push(
       new Paragraph({
         keepNext: true,
-        spacing: { before: 120, after: 50, line: 280, lineRule: LineRuleType.AUTO },
+        spacing: { before: 110, after: 45, line: 280, lineRule: LineRuleType.AUTO },
         children: parseInlineRuns(caption, { font: "Century Gothic", size: 19, bold: true, italics: true, color: COLORS.muted, codeColor: COLORS.headerBg }),
       }),
     );
@@ -271,6 +389,7 @@ function makeTable(
           verticalAlign: VerticalAlign.CENTER,
           children: [
             new Paragraph({
+              alignment: toAlignment(alignments?.[idx]),
               keepNext: true,
               spacing: { before: 0, after: 0, line: 260, lineRule: LineRuleType.AUTO },
               children: parseInlineRuns(h, { font: "Century Gothic", size: cellSize, bold: true, color: COLORS.white, codeColor: COLORS.white, codeBg: "374151" }),
@@ -280,77 +399,73 @@ function makeTable(
     ),
   });
 
-  const keepWhole = rows.length <= 8;
-  const bodyRows = rows.map(
-    (row, rIdx) => {
-      // Prevent orphaned single leading row (header+1) or single trailing row (last row alone)
-      const shouldKeepNext =
-        keepWhole
-          ? rIdx < rows.length - 1
-          : rIdx === 0 || rIdx === rows.length - 2;
-      return new TableRow({
-        cantSplit: true,
-        children: row.map(
-          (cell, cIdx) =>
-            new TableCell({
-              width: { size: colWidths[cIdx]!, type: WidthType.DXA },
-              borders: { top: border, bottom: border, left: border, right: border },
-              shading: rIdx % 2 === 1 ? { fill: COLORS.zebra, type: ShadingType.CLEAR } : undefined,
-              verticalAlign: VerticalAlign.TOP,
-              children: [
-                new Paragraph({
-                  keepNext: shouldKeepNext,
-                  spacing: { before: 0, after: 0, line: 280, lineRule: LineRuleType.AUTO },
-                  children: parseInlineRuns(cell, { size: cellSize }),
-                }),
-              ],
-            }),
-        ),
-      });
-    },
-  );
+  const keepWhole = !allowBreak && rows.length <= 9;
+  const bodyRows = rows.map((row, rIdx) => {
+    const shouldKeepNext = keepWhole ? rIdx < rows.length - 1 : rIdx === 0 || rIdx === rows.length - 2;
+    return new TableRow({
+      cantSplit: true,
+      children: row.map(
+        (cell, cIdx) =>
+          new TableCell({
+            width: { size: colWidths[cIdx]!, type: WidthType.DXA },
+            borders: { top: border, bottom: border, left: border, right: border },
+            shading: rIdx % 2 === 1 ? { fill: COLORS.zebra, type: ShadingType.CLEAR } : undefined,
+            verticalAlign: VerticalAlign.TOP,
+            children: [
+              new Paragraph({
+                alignment: toAlignment(alignments?.[cIdx]),
+                keepNext: shouldKeepNext,
+                spacing: { before: 0, after: 0, line: 280, lineRule: LineRuleType.AUTO },
+                children: parseInlineRuns(cell, { size: cellSize }),
+              }),
+            ],
+          }),
+      ),
+    });
+  });
 
   out.push(
     new Table({
       layout: TableLayoutType.FIXED,
+      borders: NO_TABLE_BORDERS,
       columnWidths: colWidths,
       width: { size: USABLE_WIDTH, type: WidthType.DXA },
-      margins: { top: 70, bottom: 70, left: 105, right: 105 },
+      margins: { top: 65, bottom: 65, left: 100, right: 100 },
       rows: [headerRow, ...bodyRows],
     }),
   );
-  out.push(spacer(90));
+  out.push(spacer(85));
   return out;
 }
 
 function makeCoverPage(): FileChild[] {
   const goldRule = { style: BorderStyle.SINGLE, size: 18, color: COLORS.gold };
   const thinRule = { style: BorderStyle.SINGLE, size: 6, color: COLORS.border };
-  const noBorder = { style: BorderStyle.NONE, size: 0, color: COLORS.white };
+  const sideRule = { style: BorderStyle.SINGLE, size: 6, color: COLORS.gold };
+  const LABEL_W = 4000;
 
-  const LABEL_W = 3780;
   const metaRow = (label: string, value: string, highlight = false): TableRow =>
     new TableRow({
       cantSplit: true,
       children: [
         new TableCell({
           width: { size: LABEL_W, type: WidthType.DXA },
-          borders: { top: thinRule, bottom: thinRule, left: noBorder, right: noBorder },
+          borders: { top: thinRule, bottom: thinRule, left: NO_BORDER, right: NO_BORDER },
           shading: { fill: COLORS.zebra, type: ShadingType.CLEAR },
           children: [
             new Paragraph({
-              spacing: { before: 0, after: 0, line: 300, lineRule: LineRuleType.AUTO },
-              children: [new TextRun({ text: label, font: "Century Gothic", size: 21, bold: true, color: COLORS.headerBg })],
+              spacing: { before: 0, after: 0, line: 320, lineRule: LineRuleType.AUTO },
+              children: [new TextRun({ text: label, font: "Century Gothic", size: 22, bold: true, color: COLORS.headerBg })],
             }),
           ],
         }),
         new TableCell({
           width: { size: USABLE_WIDTH - LABEL_W, type: WidthType.DXA },
-          borders: { top: thinRule, bottom: thinRule, left: noBorder, right: noBorder },
+          borders: { top: thinRule, bottom: thinRule, left: NO_BORDER, right: NO_BORDER },
           children: [
             new Paragraph({
-              spacing: { before: 0, after: 0, line: 300, lineRule: LineRuleType.AUTO },
-              children: parseInlineRuns(value, { size: 21, bold: highlight, color: highlight ? COLORS.gold : COLORS.ink }),
+              spacing: { before: 0, after: 0, line: 320, lineRule: LineRuleType.AUTO },
+              children: parseInlineRuns(value, { size: 22, bold: highlight, color: highlight ? COLORS.gold : COLORS.ink }),
             }),
           ],
         }),
@@ -358,8 +473,10 @@ function makeCoverPage(): FileChild[] {
     });
 
   return [
-    // Institutional Banner
+    // Institutional Banner (4-sided gold border; add official UST/CICS logos locally if desired)
     new Table({
+      layout: TableLayoutType.FIXED,
+      borders: NO_TABLE_BORDERS,
       columnWidths: [USABLE_WIDTH],
       width: { size: USABLE_WIDTH, type: WidthType.DXA },
       margins: { top: 140, bottom: 140, left: 180, right: 180 },
@@ -369,7 +486,7 @@ function makeCoverPage(): FileChild[] {
           children: [
             new TableCell({
               width: { size: USABLE_WIDTH, type: WidthType.DXA },
-              borders: { top: goldRule, bottom: goldRule, left: noBorder, right: noBorder },
+              borders: { top: goldRule, bottom: goldRule, left: sideRule, right: sideRule },
               shading: { fill: COLORS.zebra, type: ShadingType.CLEAR },
               children: [
                 new Paragraph({
@@ -393,14 +510,26 @@ function makeCoverPage(): FileChild[] {
         }),
       ],
     }),
-    new Paragraph({ spacing: { before: 700, after: 80, line: 280, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: "CS 26111 - PROGRAMMING LANGUAGES", font: "Century Gothic", size: 24, bold: true, color: COLORS.headerBg })] }),
-    new Paragraph({ spacing: { before: 0, after: 40, line: 280, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: "FINAL PERFORMANCE TASK", font: "Century Gothic", size: 21, bold: true, color: COLORS.muted })] }),
-    new Paragraph({ spacing: { before: 0, after: 480, line: 280, lineRule: LineRuleType.AUTO }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: "DESIGN YOUR OWN PROGRAMMING LANGUAGE", font: "Century Gothic", size: 21, color: COLORS.muted })] }),
+    new Paragraph({
+      spacing: { before: 560, after: 70, line: 280, lineRule: LineRuleType.AUTO },
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: "CS 26111 \u2013 PROGRAMMING LANGUAGES", font: "Century Gothic", size: 24, bold: true, color: COLORS.headerBg })],
+    }),
+    new Paragraph({
+      spacing: { before: 0, after: 40, line: 280, lineRule: LineRuleType.AUTO },
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: "FINAL PROJECT DOCUMENTATION", font: "Century Gothic", size: 21, bold: true, color: COLORS.muted })],
+    }),
+    new Paragraph({
+      spacing: { before: 0, after: 420, line: 280, lineRule: LineRuleType.AUTO },
+      alignment: AlignmentType.CENTER,
+      children: [new TextRun({ text: "DESIGN YOUR OWN PROGRAMMING LANGUAGE", font: "Century Gothic", size: 20, color: COLORS.muted })],
+    }),
 
     // Language Title Block
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 120, after: 80, line: 240, lineRule: LineRuleType.AUTO },
+      spacing: { before: 80, after: 80, line: 240, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: "FISCA", font: "Century Gothic", size: 72, bold: true, color: COLORS.headerBg })],
     }),
     new Paragraph({
@@ -418,61 +547,62 @@ function makeCoverPage(): FileChild[] {
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 40, after: 640, line: 260, lineRule: LineRuleType.AUTO },
+      spacing: { before: 40, after: 420, line: 260, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: "Language Specification and Documentation  |  Version 0.1.0  |  Extension: .fsc", font: "Century Gothic", size: 19, color: COLORS.muted })],
+    }),
+
+    // Template COVER PAGE label
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 140, line: 260, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: "COVER PAGE", font: "Century Gothic", size: 22, bold: true, color: COLORS.headerBg })],
     }),
 
     // Template Metadata Table
     new Table({
       layout: TableLayoutType.FIXED,
+      borders: NO_TABLE_BORDERS,
       columnWidths: [LABEL_W, USABLE_WIDTH - LABEL_W],
       width: { size: USABLE_WIDTH, type: WidthType.DXA },
-      margins: { top: 90, bottom: 90, left: 140, right: 140 },
+      margins: { top: 85, bottom: 85, left: 130, right: 130 },
       rows: [
-        metaRow("Proposed Programming Language", "Fisca (.fsc)", true),
-        metaRow("Course / Subject", "CS 26111 - Programming Languages"),
-        metaRow("Course and Section", "[Course/Section]"),
-        metaRow("Group Number", "[Group Number]"),
+        metaRow("Proposed Programming Language:", "Fisca (.fsc, v0.1.0)", true),
+        metaRow("Course/Subject:", "CS 26111 \u2013 Programming Languages"),
+        metaRow("Course and Section:", "[Course/Section]"),
+        metaRow("Group Number:", "[Group Number]"),
         new TableRow({
           cantSplit: true,
           children: [
             new TableCell({
               width: { size: LABEL_W, type: WidthType.DXA },
-              borders: { top: thinRule, bottom: thinRule, left: noBorder, right: noBorder },
+              borders: { top: thinRule, bottom: thinRule, left: NO_BORDER, right: NO_BORDER },
               shading: { fill: COLORS.zebra, type: ShadingType.CLEAR },
               verticalAlign: VerticalAlign.TOP,
               children: [
                 new Paragraph({
-                  spacing: { before: 0, after: 0, line: 300, lineRule: LineRuleType.AUTO },
-                  children: [new TextRun({ text: "Group Members", font: "Century Gothic", size: 21, bold: true, color: COLORS.headerBg })],
+                  spacing: { before: 0, after: 0, line: 320, lineRule: LineRuleType.AUTO },
+                  children: [new TextRun({ text: "Group Members:", font: "Century Gothic", size: 22, bold: true, color: COLORS.headerBg })],
                 }),
               ],
             }),
             new TableCell({
               width: { size: USABLE_WIDTH - LABEL_W, type: WidthType.DXA },
-              borders: { top: thinRule, bottom: thinRule, left: noBorder, right: noBorder },
+              borders: { top: thinRule, bottom: thinRule, left: NO_BORDER, right: NO_BORDER },
               children: [1, 2, 3, 4].map(
                 (n) =>
                   new Paragraph({
-                    spacing: { before: 0, after: n === 4 ? 0 : 40, line: 300, lineRule: LineRuleType.AUTO },
-                    children: [new TextRun({ text: `${n}. [Complete Name]`, font: "Century Gothic", size: 21, color: COLORS.ink })],
+                    spacing: { before: 0, after: n === 4 ? 0 : 40, line: 320, lineRule: LineRuleType.AUTO },
+                    children: [new TextRun({ text: `${n}. [Complete Name]`, font: "Century Gothic", size: 22, color: COLORS.ink })],
                   }),
               ),
             }),
           ],
         }),
-        metaRow("Instructor", "[Instructor's Name]"),
-        metaRow("Submission Date", "December 16, 2026"),
-        metaRow("Open-Source Repository", "https://github.com/r-bug-r/fisca (MIT License)"),
+        metaRow("Instructor:", "[Instructor's Name]"),
+        metaRow("Submission Date:", "December 16, 2026"),
+        metaRow("Open-Source Repository:", "https://github.com/r-bug-r/fisca (MIT License)"),
       ],
     }),
-
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 620, after: 0, line: 260, lineRule: LineRuleType.AUTO },
-      children: [new TextRun({ text: "FINAL PROJECT DOCUMENTATION", font: "Century Gothic", size: 19, bold: true, color: COLORS.muted })],
-    }),
-    new Paragraph({ children: [new PageBreak()] }),
   ];
 }
 
@@ -536,7 +666,8 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
         );
         break;
       case "p": {
-        const isShortLabel = block.text.length <= 75 && /:\*{0,2}$/.test(block.text.trim()) && block.text.trim().startsWith("**");
+        const trimmed = block.text.trim();
+        const isShortLabel = trimmed.length <= 75 && /:\*{0,2}$/.test(trimmed) && trimmed.startsWith("**");
         children.push(
           new Paragraph({
             alignment:
@@ -598,7 +729,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
         children.push(...makeCodeBox(block.code, block.title, block.allowSplit));
         break;
       case "table":
-        children.push(...makeTable(block.headers, block.rows, block.widths, block.caption, block.fontSizePt));
+        children.push(...makeTable(block.headers, block.rows, block.widths, block.caption, block.fontSizePt, block.alignments, block.allowBreak));
         break;
       case "callout":
         children.push(...makeCallout(block.title, block.text));
@@ -607,7 +738,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
         children.push(
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            indent: { left: 720, hanging: 720 }, // 0.5 inch APA hanging indent
+            indent: { left: 720, hanging: 720 }, // 0.5 in APA 7th hanging indent
             spacing: { before: 0, after: 100, line: 360, lineRule: LineRuleType.AUTO },
             children: parseInlineRuns(block.text, { size: 22 }),
           }),
@@ -618,8 +749,10 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
 
   const doc = new Document({
     creator: "Fisca Project Team",
+    lastModifiedBy: "Fisca Project Team",
     title: "Fisca (v0.1.0) - CS 26111 Final Project Documentation",
     description: "Design Your Own Programming Language: Fisca Language Specification",
+    features: { updateFields: true },
     numbering: { config: numberingConfigs },
     styles: {
       default: {
@@ -636,7 +769,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
           next: "Normal",
           quickFormat: true,
           run: { font: "Century Gothic", size: 26, bold: true, color: COLORS.headerBg },
-          paragraph: { outlineLevel: 0, keepNext: true, spacing: { before: 300, after: 140, line: 300, lineRule: LineRuleType.AUTO } },
+          paragraph: { outlineLevel: 0, keepNext: true, spacing: { before: 280, after: 120, line: 300, lineRule: LineRuleType.AUTO } },
         },
         {
           id: "Heading2",
@@ -645,7 +778,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
           next: "Normal",
           quickFormat: true,
           run: { font: "Century Gothic", size: 23, bold: true, color: COLORS.gold },
-          paragraph: { outlineLevel: 1, keepNext: true, spacing: { before: 220, after: 90, line: 300, lineRule: LineRuleType.AUTO } },
+          paragraph: { outlineLevel: 1, keepNext: true, spacing: { before: 200, after: 80, line: 300, lineRule: LineRuleType.AUTO } },
         },
         {
           id: "Heading3",
@@ -654,7 +787,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
           next: "Normal",
           quickFormat: true,
           run: { font: "Century Gothic", size: 22, bold: true, color: COLORS.headerBg },
-          paragraph: { outlineLevel: 2, keepNext: true, spacing: { before: 160, after: 60, line: 300, lineRule: LineRuleType.AUTO } },
+          paragraph: { outlineLevel: 2, keepNext: true, spacing: { before: 150, after: 55, line: 300, lineRule: LineRuleType.AUTO } },
         },
       ],
     },
@@ -676,8 +809,8 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
                 tabStops: [{ type: TabStopType.RIGHT, position: USABLE_WIDTH }],
                 spacing: { before: 0, after: 60, line: 240, lineRule: LineRuleType.AUTO },
                 children: [
-                  new TextRun({ text: "CS 26111 - Programming Languages", font: "Century Gothic", size: 17, color: COLORS.muted }),
-                  new TextRun({ text: "\tFisca Language Specification (v0.1.0)", font: "Century Gothic", size: 17, italics: true, color: COLORS.muted }),
+                  new TextRun({ text: "CS 26111 \u2013 Programming Languages", font: "Century Gothic", size: 17, color: COLORS.muted }),
+                  new TextRun({ children: [new Tab(), "Fisca Language Specification (v0.1.0)"], font: "Century Gothic", size: 17, italics: true, color: COLORS.muted }),
                 ],
               }),
             ],
@@ -693,7 +826,7 @@ export async function renderDocx(blocks: readonly DocBlock[]): Promise<Buffer> {
                 spacing: { before: 60, after: 0, line: 240, lineRule: LineRuleType.AUTO },
                 children: [
                   new TextRun({ text: "University of Santo Tomas  |  CICS", font: "Century Gothic", size: 17, color: COLORS.muted }),
-                  new TextRun({ text: "\tPage ", font: "Century Gothic", size: 17, color: COLORS.muted }),
+                  new TextRun({ children: [new Tab(), "Page "], font: "Century Gothic", size: 17, color: COLORS.muted }),
                   new TextRun({ children: [PageNumber.CURRENT], font: "Century Gothic", size: 17, color: COLORS.muted }),
                   new TextRun({ text: " of ", font: "Century Gothic", size: 17, color: COLORS.muted }),
                   new TextRun({ children: [PageNumber.TOTAL_PAGES], font: "Century Gothic", size: 17, color: COLORS.muted }),
@@ -719,12 +852,14 @@ export function renderMarkdown(blocks: readonly DocBlock[]): string {
     "# FISCA - Final Project Documentation",
     "",
     "**University of Santo Tomas | College of Information and Computing Sciences**  ",
-    "**CS 26111 - Programming Languages | Final Performance Task: Design Your Own Programming Language**",
+    "**CS 26111 \u2013 Programming Languages | Final Project Documentation**",
+    "",
+    "### COVER PAGE",
     "",
     "| Field | Details |",
     "| :--- | :--- |",
     "| Proposed Programming Language | **Fisca** (`.fsc`, v0.1.0) |",
-    "| Course / Subject | CS 26111 - Programming Languages |",
+    "| Course/Subject | CS 26111 \u2013 Programming Languages |",
     "| Course and Section | [Course/Section] |",
     "| Group Number | [Group Number] |",
     "| Group Members | 1. [Complete Name] / 2. [Complete Name] / 3. [Complete Name] / 4. [Complete Name] |",
@@ -778,7 +913,7 @@ export function renderMarkdown(blocks: readonly DocBlock[]): string {
         lines.push(`> **${block.title}:** ${block.text}`, "");
         break;
       case "ref":
-        lines.push(`- ${block.text}`, "");
+        lines.push(`${block.text}`, "");
         break;
     }
   }

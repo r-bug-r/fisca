@@ -19,7 +19,7 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
     { kind: "h1", text: "IV. CONSOLIDATED EBNF GRAMMAR" },
     {
       kind: "p",
-      text: "The complete formal syntax of Fisca v0.1 is specified using Extended Backus-Naur Form (EBNF) in accordance with **ISO/IEC 14977:1996** (International Organization for Standardization & International Electrotechnical Commission [ISO/IEC], 1996), unifying the concise repetition and optionality notation advocated by Wirth (1977). The canonical source file `spec/fisca.ebnf` contains **42 productions**, all of which are reachable from `{program, trivia}` with zero undefined nonterminals. Every fenced code listing in Sections III and V is mechanically parsed directly against `spec/fisca.ebnf` by the repository's automated verifier (`npm run verify:spec`).",
+      text: "The complete formal syntax of Fisca v0.1 is specified using Extended Backus-Naur Form (EBNF) in accordance with **ISO/IEC 14977:1996** (International Organization for Standardization & International Electrotechnical Commission [ISO/IEC], 1996), unifying the concise repetition and optionality notation advocated by Wirth (1977). The canonical source file `spec/fisca.ebnf` contains **42 productions** (25 syntactic rules and 17 lexical rules), all of which are reachable from `{program, trivia}` with zero undefined nonterminals. Every fenced Fisca code listing in Sections III and V is mechanically parsed directly against `spec/fisca.ebnf` (and through the TypeScript lexer and parser) by the repository's automated verifier (`npm run verify:spec`).",
     },
 
     { kind: "h2", text: "4.1 EBNF Notation Key" },
@@ -27,9 +27,10 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
       kind: "table",
       caption: "Table 11. ISO/IEC 14977 EBNF Notation Key Used in This Document",
       headers: ["Symbol", "Meaning", "Example / Usage"],
-      widths: [1600, 3860, 3900],
-      fontSizePt: 9.5,
+      widths: [1750, 3810, 3800],
+      fontSizePt: 10,
       rows: [
+        ["`name_here`", "Nonterminal symbol (`lowercase_underscore`; a common extension to ISO/IEC 14977 space-separated meta-identifiers)", "`var_decl`, `logic_and`"],
         ["`=`", "Is defined as (separates left-hand nonterminal from its rule body)", "`mutability = \"set\" | \"fix\" ;`"],
         ["`;`", "Ends a grammar rule", "Terminates every production"],
         ["`,`", "Concatenation (ordered sequence)", "`\"folio\" , identifier , block`"],
@@ -52,40 +53,68 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
     { kind: "h2", text: "4.2 Complete Grammar Rules" },
     {
       kind: "p",
-      text: "The 42 rules below are grouped into the seven required categories and included verbatim from `spec/fisca.ebnf`. Lexical trivia (`trivia`, consisting of whitespace and comments) may appear freely between any two syntactic tokens, and maximal-munch tokenization resolves `rate_literal` (`12.5%`), `money_literal` (`12.50`), and `int_literal` (`12`), as well as two-character operators (`==`, `!=`, `<=`, `>=`).",
+      text: "The 42 rules below are grouped into the seven required categories and included verbatim from `spec/fisca.ebnf`, paired with concise explanations of each category's role. Lexical trivia (`trivia`, consisting of whitespace and comments) may appear freely between any two syntactic tokens, and maximal-munch tokenization resolves `rate_literal` (`12.5%`), `money_literal` (`12.50`), and `int_literal` (`12`), as well as two-character operators (`==`, `!=`, `<=`, `>=`). The 64-character identifier cap is an extra-grammatical lexical constraint enforced by the lexer.",
     },
 
     { kind: "h3", text: "1. Variable Declaration Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(1) },
+    {
+      kind: "p",
+      text: "*Explanation:* `var_decl` requires an explicit mutability keyword (`set` or `fix`), an identifier, a colon-prefixed primitive `type_name`, and a mandatory `=` initializer terminated by `;`. `assign_stmt` provides standalone reassignment to an existing mutable binding; keeping `=` solely inside these statement rules excludes assignment from expressions.",
+    },
 
     { kind: "h3", text: "2. Identifier Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(2) },
+    {
+      kind: "p",
+      text: "*Explanation:* `raw_identifier` matches any ASCII letter followed by zero or more ASCII letters, digits, or underscores (bounded to 64 characters by the lexer). `identifier` applies the ISO/IEC 14977 set-difference operator (`-`) to exclude all 26 lowercase entries of `reserved_keyword`, ensuring keywords can never collide with user-defined names.",
+    },
 
     { kind: "h3", text: "3. Input and Output Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(3) },
+    {
+      kind: "p",
+      text: "*Explanation:* `input_stmt` accepts either `read <id>;` or `read \"<prompt>\" into <id>;`. Requiring a literal string (rather than an arbitrary expression) preserves single-token LL(1) dispatch after `read`. `output_stmt` requires at least one `expression` after `emit`, followed by zero or more comma-separated expressions.",
+    },
 
     { kind: "h3", text: "4. Expression and Operator Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(4) },
+    {
+      kind: "p",
+      text: "*Explanation:* Precedence levels 1 through 9 are stratified directly into the grammar from lowest (`logic_or`) to highest (`primary`), with zero left recursion. Repetition braces (`{ ... }`) encode left-associative operators, right-recursion (`logic_not`, `unary`, `power`) encodes right-associative operators, and the optional bracket (`[ rel_op , additive ]`) inside `comparison` enforces non-associative relational operators.",
+    },
 
     { kind: "h3", text: "5. Conditional Statement Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(5) },
+    {
+      kind: "p",
+      text: "*Explanation:* `conditional_stmt` requires an initial `when` guard and `block`, allows zero or more `else when` continuations, and permits one optional trailing `otherwise` fallback. Because `block` always mandates `{ ... }` and `{` cannot occur in expressions, no parentheses are needed and dangling-else ambiguity cannot arise.",
+    },
 
     { kind: "h3", text: "6. Iteration Statement Grammar" },
     { kind: "code", lang: "ebnf", code: sliceSection(6) },
+    {
+      kind: "p",
+      text: "*Explanation:* `iteration_stmt` unifies Fisca's two distinct loop forms: `cycle_stmt` (definite range loop with mandatory `from`/`to` bounds and optional `by` step) and `until_stmt` (indefinite condition loop with a mandatory `cap` iteration bound). Because `from`, `to`, `by`, `cap`, and `{` are reserved delimiters outside expressions, both headers parse cleanly without backtracking.",
+    },
 
     { kind: "h3", text: "7. Other Necessary Grammar Rules" },
-    { kind: "code", lang: "ebnf", code: sliceSection(7) },
+    { kind: "code", lang: "ebnf", code: sliceSection(7), allowSplit: true },
+    {
+      kind: "p",
+      text: "*Explanation:* `program` is the top-level start symbol wrapping one named `folio` and its `{ ... }` `block` of zero or more `statement` elements. `literal` lists the five literal token forms (`rate_literal` with `%`, `money_literal` with a required `.`, `int_literal`, `bool_literal`, and `string_literal`), where `string_char` admits any scalar Unicode character except quotes, backslashes, controls, and line breaks alongside `escape_seq` (`\\\"`, `\\\\`, `\\n`, `\\t`). Finally, `letter`, `digit`, and `printable_char` specify character primitives, while `trivia` defines skipped whitespace and non-nested `//` and `/* ... */` comments between syntactic tokens.",
+    },
 
     {
       kind: "p",
-      text: "**Unambiguity and LL(1) Verification:** Because every alternative in `statement` begins with a pairwise-disjoint `FIRST` set (Table 12), `primary` distinguishes `(`, literals, and identifiers on one token, and the expression hierarchy encodes precedence with zero left recursion using iterative rules (`logic_or`, `logic_and`, `additive`, `multiplicative`) and right-recursive rules (`logic_not`, `unary`, `power`), Fisca v0.1 is **strictly LL(1) at the token level** and unambiguous (Aho et al., 2007; Nystrom, 2021). It can therefore be parsed deterministically with a single token of lookahead and no backtracking.",
+      text: "**Unambiguity and LL(1) Verification:** Among the 42 rules, the **17 lexical rules** are resolved by maximal-munch tokenization, while the **25 syntactic rules** are **strictly LL(1) at the token level** and unambiguous (Aho et al., 2007; Nystrom, 2021). Every alternative in `statement` starts with a pairwise-disjoint `FIRST` set (Table 12), `primary` separates `(`, literals, and identifiers on one token, and every optional or repetitive clause has disjoint `FIRST` and `FOLLOW` sets (for example, `}` vs. `FIRST(statement)` in `block`, `\"else\"` vs. `\"otherwise\"` vs. `FOLLOW(conditional_stmt)`, `\"by\"` vs. `\"{\"` in `cycle_stmt`, and `string_literal` vs. `identifier` in `input_stmt`). Consequently, Fisca is parsed deterministically with one token of lookahead and zero backtracking.",
     },
     {
       kind: "table",
       caption: "Table 12. Pairwise-Disjoint FIRST Sets for `statement` (LL(1) Proof Sketch)",
       headers: ["Statement Nonterminal", "FIRST Set (1-Token Lookahead)", "Overlap with Other Statements"],
       widths: [2700, 3760, 2900],
-      fontSizePt: 9.5,
+      fontSizePt: 10,
       rows: [
         ["`var_decl`", "`{ \"set\", \"fix\" }`", "None"],
         ["`assign_stmt`", "`{ identifier }` (excludes all keywords)", "None"],
@@ -112,7 +141,7 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
     {
       kind: "code",
       lang: "fisca",
-      title: "examples/loan_payoff.fsc (Complete Integrated Sample Program)",
+      title: "`examples/loan_payoff.fsc` (Complete Integrated Sample Program, 124 lines)",
       code: runs.loanSource,
       allowSplit: true,
     },
@@ -125,12 +154,12 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
     {
       kind: "numbered",
       items: [
-        "**Policy constants and input declarations:** Six `fix` constants lock the origination fee (`1.5%`), credit-score thresholds (`750` and `650`), maximum loan principals (`500000.00` and `300000.00`), and maximum simulation cap (`120` months). Four `set` variables (`principal`, `credit_score`, `monthly_payment`, `preview_months`) are explicitly initialized to zero before receiving input.",
-        "**Prompted typed input:** Four `read \"...\" into <id>;` statements capture borrower values and enforce strict runtime parsing against each variable's declared static type (rejecting malformed currency or non-integer scores before calculations begin).",
-        "**Input guard and tier classification:** An outer `when` statement uses `<=`, `<`, and `or` to reject non-positive principal/payment amounts or negative preview counts. Inside `otherwise`, a multi-branch `when / else when / otherwise` uses `>=`, `<=`, and `and` to assign `tier` (`text`), `annual_rate` (`rate`), and `approved` (`bool`).",
-        "**Rejection check and derived metrics:** The guard `when not approved` demonstrates logical negation using the `not` keyword (its precedence below relational operators is illustrated by `not balance == 0.00` in Section 3.4). For approved loans, four `fix` derived constants compute `monthly_rate` (`annual_rate / 12`), `origination_fee` (`principal * fee_rate`), `net_disbursement` (`principal - origination_fee`), and a two-year compounded growth benchmark `(100% + annual_rate) ^ 2 - 100%`.",
-        "**Fixed-period schedule preview (`cycle`):** A definite `cycle month from 1 to preview_months` loop computes monthly interest (rounded via `roundTiesToEven` to two decimals), clamps the payment to `due` on the final month so the balance never drops below `0.00`, and uses `month mod 3 == 0` with integer division `month / 3` to tag every third month as a quarterly checkpoint (`[Q1]`, `[Q2]`, etc.).",
-        "**Bounded payoff simulation (`until ... cap ...`):** An indefinite `until balance <= 0.00 cap max_months` loop simulates monthly repayment until the balance reaches zero or `120` months elapse, accumulating `total_interest` and `total_paid`. A final `when balance == 0.00` branch reports either full payoff or clean cap termination (safely handling negative amortization without hanging).",
+        "**Policy constants and input declarations (L11\u201323):** Six `fix` constants lock the origination fee (`1.5%`), credit-score thresholds (`750` and `650`), maximum loan principals (`500000.00` and `300000.00`), and maximum simulation cap (`120` months). Four `set` variables (`principal`, `credit_score`, `monthly_payment`, `preview_months`) are explicitly initialized to zero before receiving input.",
+        "**Prompted typed input (L25\u201328):** Four `read \"...\" into <id>;` statements capture borrower values and enforce strict runtime parsing against each variable's declared static type (rejecting malformed currency or non-integer scores before calculations begin).",
+        "**Input guard and tier classification (L30\u201354):** An outer `when` statement uses `<=`, `<`, and `or` to reject non-positive principal/payment amounts or negative preview counts (concatenating the error message with `+` on L32\u201333). Inside `otherwise`, a multi-branch `when / else when / otherwise` uses `>=`, `<=`, and `and` together with `assign_stmt` reassignments (L40\u201349) to update `tier` (`text`), `annual_rate` (`rate`), and `approved` (`bool`), then emits the evaluation header.",
+        "**Rejection check and derived metrics (L56\u201369):** The guard `when not approved` demonstrates logical negation using the `not` keyword (its precedence below relational operators is illustrated by `not balance == 0.00` in Section 3.4). For approved loans, four `fix` derived constants compute `monthly_rate` (`annual_rate / 12`), `origination_fee` (`principal * fee_rate`), `net_disbursement` (`principal - origination_fee`), and a two-year compounded growth benchmark `(100% + annual_rate) ^ 2 - 100%`.",
+        "**Fixed-period schedule preview (`cycle`, L71\u201391):** A definite `cycle month from 1 to preview_months` loop computes monthly interest (rounded via `roundTiesToEven` to two decimals), clamps the payment to `due` on the final month using a single-branch `when` (L78\u201380) so the balance never drops below `0.00`, and uses `month mod 3 == 0` with integer division `month / 3` to tag every third month as a quarterly checkpoint (`[Q1]`, `[Q2]`, etc.).",
+        "**Bounded payoff simulation (`until ... cap ...`, L93\u2013121):** An indefinite `until balance <= 0.00 cap max_months` loop simulates monthly repayment until the balance reaches zero or `120` months elapse, accumulating `total_interest` and `total_paid`. A final `when balance == 0.00` branch (L113\u2013119) reports either full payoff or clean cap termination (safely handling negative amortization without hanging).",
       ],
     },
     {
@@ -138,12 +167,12 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
       caption: "Table 13. Feature Coverage Matrix for `examples/loan_payoff.fsc`",
       headers: ["Required Feature", "Where Demonstrated in `LoanPayoff`"],
       widths: [3100, 6260],
-      fontSizePt: 9.5,
+      fontSizePt: 10,
       rows: [
-        ["1. Variable declaration", "`fix` constants (`fee_rate`, `max_months`, `monthly_rate`) and `set` variables across all 5 types (`money`, `rate`, `int`, `bool`, `text`)."],
-        ["2. Input statement", "Four prompted `read \"...\" into <id>;` statements reading `money` and `int` values."],
-        ["3. Output statement", "Multiple `emit` statements combining string literals, `money`, `rate`, `int`, and `bool` expressions."],
-        ["4. Arithmetic operators", "`+`, `-`, `*`, `/` (both `rate / int` and `int / int`), `mod` (`month mod 3`), and `^` (`(100% + annual_rate) ^ 2`)."],
+        ["1. Variable declaration & assignment", "`fix` constants (`fee_rate`, `max_months`, `monthly_rate`), `set` variables across all 5 types (`money`, `rate`, `int`, `bool`, `text`), and `assign_stmt` reassignments (e.g., `tier = \"Prime\";`, `balance = m_due - m_paid;`)."],
+        ["2. Input statement", "Four prompted `read \"...\" into <id>;` statements (L25\u201328) reading `money` and `int` values."],
+        ["3. Output statement", "Multiple `emit` statements combining string literals and variables/expressions of all 5 types (`text` `tier`, `money`, `rate`, `int`, and `bool`)."],
+        ["4. Arithmetic operators", "`+` (numeric addition and `text` concatenation on L32), `-`, `*`, `/` (`rate / int` and `int / int`), `mod` (`month mod 3`), and `^` (`(100% + annual_rate) ^ 2`)."],
         ["5. Relational & logical operators", "`<=`, `<`, `>=`, `>`, `==`, plus `and`, `or`, and `not` (`not approved`)."],
         ["6. Conditional statement", "Single-branch `when`, two-way `when / otherwise`, multi-branch `when / else when / otherwise`, and nested `when`."],
         ["7. Iteration constructs (both)", "`cycle month from 1 to preview_months` (definite) AND `until balance <= 0.00 cap max_months` (bounded indefinite)."],
@@ -156,37 +185,43 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
       text: "The three test runs below were executed directly against the Fisca v0.1 reference interpreter and embedded verbatim. In batch input-file mode (`--input <file>`), prompts are suppressed by default for clean standard output (pass `--prompts` or run interactively in a terminal to view prompts).",
     },
 
-    { kind: "h3", text: "Run 1: Prime Tier - Approved and Paid in Full" },
-    { kind: "code", lang: "text", title: "Sample Input (Run 1: principal, credit score, monthly payment, preview months)", code: runs.approvedIn },
-    { kind: "code", lang: "text", title: "Expected Output (verified live)", code: runs.approvedOut },
+    { kind: "h3", text: "Run 1: Prime Tier \u2013 Approved and Paid in Full" },
+    { kind: "p", text: "**Sample Input:**" },
+    { kind: "code", lang: "text", title: "Interactive Prompt Transcript (Run 1: principal, credit score, monthly payment, preview months)", code: "Enter loan principal: 50000.00\nEnter credit score: 780\nEnter monthly payment: 5000.00\nEnter preview months: 3" },
+    { kind: "p", text: "**Expected Output:**" },
+    { kind: "code", lang: "text", title: "Verified Interpreter Output (Run 1)", code: runs.approvedOut },
     {
       kind: "p",
-      text: "*Audit check:* `principal + total_interest = 50000.00 + 1423.96 = 51423.96`, matching `Total Amount Paid` exactly to the cent. Notice Month 3 interest: `40476.25 * 0.005 = 202.38125`, deterministically rounded to `202.38` via `roundTiesToEven`.",
+      text: "*Audit check:* In plain arithmetic, principal plus total interest is 50000.00 + 1423.96 = 51423.96, matching Total Amount Paid exactly to the cent. For Month 3 interest, `40476.25 * 0.5%` equals 202.38125 before rounding, which deterministically rounds to 202.38 via `roundTiesToEven`.",
     },
 
-    { kind: "h3", text: "Run 2: Standard Tier - Negative Amortization Caught by `cap 120`" },
-    { kind: "code", lang: "text", title: "Sample Input (Run 2: principal, credit score, monthly payment, preview months)", code: runs.cappedIn },
-    { kind: "code", lang: "text", title: "Expected Output (verified live)", code: runs.cappedOut },
+    { kind: "h3", text: "Run 2: Standard Tier \u2013 Negative Amortization Caught by `cap 120`" },
+    { kind: "p", text: "**Sample Input:**" },
+    { kind: "code", lang: "text", title: "Raw Input Lines (Run 2: principal, credit score, monthly payment, preview months)", code: runs.cappedIn },
+    { kind: "p", text: "**Expected Output:**" },
+    { kind: "code", lang: "text", title: "Verified Interpreter Output (Run 2)", code: runs.cappedOut },
     {
       kind: "p",
-      text: "*Audit check:* Because Month 1 interest (`1750.00`) exceeds the `1000.00` payment, the balance grows every month. A naive `while (balance > 0)` loop in a general-purpose language would run forever; Fisca's `cap 120` halts cleanly while preserving exact conservation: `200000.00 + 278111.03 - 120000.00 = 358111.03`.",
+      text: "*Audit check:* Because Month 1 interest (1750.00) exceeds the 1000.00 payment, the balance grows every month. A naive `while (balance > 0)` loop in a general-purpose language would run forever; Fisca's `cap 120` halts cleanly while preserving exact conservation: 200000.00 + 278111.03 - 120000.00 = 358111.03.",
     },
 
-    { kind: "h3", text: "Run 3: Below Minimum Credit Score - Declined" },
-    { kind: "code", lang: "text", title: "Sample Input (Run 3: principal, credit score, monthly payment, preview months)", code: runs.declinedIn },
-    { kind: "code", lang: "text", title: "Expected Output (verified live)", code: runs.declinedOut },
+    { kind: "h3", text: "Run 3: Below Minimum Credit Score \u2013 Declined" },
+    { kind: "p", text: "**Sample Input:**" },
+    { kind: "code", lang: "text", title: "Raw Input Lines (Run 3: principal, credit score, monthly payment, preview months)", code: runs.declinedIn },
+    { kind: "p", text: "**Expected Output:**" },
+    { kind: "code", lang: "text", title: "Verified Interpreter Output (Run 3)", code: runs.declinedOut },
 
     // =========================================================================
     // VI. CONCLUSION
     // =========================================================================
-    { kind: "h1", text: "VI. CONCLUSION", pageBreak: true },
+    { kind: "h1", text: "VI. CONCLUSION" },
     {
       kind: "p",
       text: "**Fisca v0.1** demonstrates how principles from programming language theory combine into a cohesive, practical, and original domain-specific language. Its core features include five exact primitive types (`money`, `rate`, `int`, `bool`, `text`) with zero binary floating-point arithmetic, explicit static typing with `set`/`fix` mutability separation, dimensional operator safety (rejecting `money * money` statically), native percentage literals (`5.25%`) paired with an unambiguous `mod` keyword, strict typed `read` input and multi-expression `emit` output, brace-delimited `when / else when / otherwise` conditionals, and two complementary iteration constructs (`cycle` for definite schedules and `until ... cap ...` for guaranteed-terminating condition loops).",
     },
     {
       kind: "p",
-      text: "**Advantages and Real-World Applications:** By elevating exact base-10 arithmetic, explicit immutability, and bounded loops from optional library conventions into language rules, Fisca reduces both rounding errors and control-flow defects while staying readable to non-programmer auditors. Beyond this academic specification, the project ships as a working, MIT-licensed open-source reference implementation in zero-dependency TypeScript (https://github.com/r-bug-r/fisca), featuring a `BigInt`-backed `Decimal` engine, lexer, recursive-descent parser, static typechecker, and tree-walk interpreter (Nystrom, 2021), plus a CLI (`run`, `check`, `ast`, `tokens`, `eval`), automated test suite, and an independent ISO/IEC 14977 EBNF verifier. Its public roadmap outlines v0.2+ extensions such as user-defined `rule` functions, explicit ISO 4217 currency tags (`PHP`, `USD`), `on cap` handlers, and structured records.",
+      text: "**Advantages and Real-World Applications:** By elevating exact base-10 arithmetic, explicit immutability, and bounded loops from optional library conventions into language rules, Fisca reduces both rounding errors and control-flow defects while staying readable to non-programmer auditors. Beyond this academic specification, the project ships as a working, MIT-licensed open-source reference implementation in TypeScript with zero runtime dependencies (https://github.com/r-bug-r/fisca), featuring a `BigInt`-backed `Decimal` engine, lexer, recursive-descent parser, static typechecker, and tree-walk interpreter (Nystrom, 2021), plus a CLI (`run`, `check`, `ast`, `tokens`, `eval`), automated test suite, and an independent ISO/IEC 14977 EBNF verifier. Its public roadmap outlines v0.2+ extensions such as user-defined `rule` functions, explicit ISO 4217 currency tags (`PHP`, `USD`), `on cap` handlers, and structured records.",
     },
     {
       kind: "p",
@@ -215,7 +250,7 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
     },
     {
       kind: "ref",
-      text: "Fowler, M., & Parsons, R. (2010). *Domain-specific languages*. Addison-Wesley Professional.",
+      text: "Fowler, M. (with Parsons, R.). (2011). *Domain-specific languages*. Addison-Wesley Professional.",
     },
     {
       kind: "ref",
@@ -273,10 +308,10 @@ export function buildPart2(sliceSection: EbnfSliceFn, runs: LiveSampleRuns): Doc
       widths: [3100, 6260],
       fontSizePt: 10,
       rows: [
-        ["1. [Complete Name]", "Language concept and naming (Fisca), paradigm rationale, variable declarations and type system design (Sections I, II, and 3.1), repository architecture, and reference runtime integration."],
-        ["2. [Complete Name]", "Identifier naming rules, reserved keywords, input/output specifications, and operator precedence/dimensional matrix (Sections 3.2, 3.3, and 3.4); unit tests for lexer and typechecker."],
-        ["3. [Complete Name]", "Conditional (`when`) and iteration (`cycle`, `until ... cap ...`) specifications (Sections 3.5 and 3.6), consolidated ISO/IEC 14977 EBNF grammar (Section IV), and LL(1) consistency verification."],
-        ["4. [Complete Name]", "Integrated sample program (`LoanPayoff`) and walkthrough (Section V), live sample I/O audit checks, conclusion and APA 7th references (Sections VI and VII), document formatting, and final proofreading."],
+        ["1. [Complete Name]", "Language concept and naming (Fisca), paradigm rationale, variable declarations and type system design (Sections I, II, and 3.1), repository architecture, reference runtime integration, and presentation (introduction, paradigm, and live demo)."],
+        ["2. [Complete Name]", "Identifier naming rules, reserved keywords, input/output specifications, and operator precedence/dimensional matrix (Sections 3.2, 3.3, and 3.4); unit tests for lexer and typechecker; and presentation (lexical rules, I/O, and operators)."],
+        ["3. [Complete Name]", "Conditional (`when`) and iteration (`cycle`, `until ... cap ...`) specifications (Sections 3.5 and 3.6), consolidated ISO/IEC 14977 EBNF grammar (Section IV), LL(1) consistency verification, and presentation (control structures and EBNF)."],
+        ["4. [Complete Name]", "Integrated sample program (`LoanPayoff`) and walkthrough (Section V), live sample I/O audit checks, conclusion and APA 7th references (Sections VI and VII), document formatting, proofreading, and presentation (sample program walkthrough and conclusion)."],
       ],
     },
   ];
